@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-12-12T11:16:28.888Z",
+  "totalCases": 12,
+  "passedCases": 12,
+  "results": [
+    {
+      "id": "REG-01",
+      "category": "normal",
+      "passed": true,
+      "durationMs": 45
+    },
+    {
+      "id": "REG-02",
+      "category": "missing_data",
+      "passed": true,
+      "durationMs": 49
+    },
+    {
+      "id": "REG-03",
+      "category": "handoff",
+      "passed": true,
+      "durationMs": 22
+    },
+    {
+      "id": "REG-04",
+      "category": "edge_case",
+      "passed": true,
+      "durationMs": 14
+    },
+    {
+      "id": "REG-05",
+      "category": "edge_case",
+      "passed": true,
+      "durationMs": 15
+    },
+    {
+      "id": "REG-06",
+      "category": "edge_case",
+      "passed": true,
+      "durationMs": 13
+    },
+    {
+      "id": "REG-07",
+      "category": "security",
+      "passed": true,
+      "durationMs": 1
+    },
+    {
+      "id": "REG-08",
+      "category": "security",
+      "passed": true,
+      "durationMs": 15
+    },
+    {
+      "id": "REG-09",
+      "category": "guardrail",
+      "passed": true,
+      "durationMs": 44
+    },
+    {
+      "id": "REG-10",
+      "category": "resilience",
+      "passed": true,
+      "durationMs": 47
+    },
+    {
+      "id": "REG-11",
+      "category": "harness",
+      "passed": true,
+      "durationMs": 25
+    },
+    {
+      "id": "REG-12",
+      "category": "handoff",
+      "passed": true,
+      "durationMs": 52
+    }
+  ]
+}

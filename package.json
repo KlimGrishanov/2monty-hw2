@@ -1,0 +1,22 @@
+{
+  "name": "2monty-hw2-agent",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HW2: Working Decision Intelligence AI Agent for 2monty (Node.js 24 + node:sqlite + n8n exports)",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "seed": "node src/seed.mjs --reset",
+    "test": "node --test tests/*.test.mjs",
+    "build-report": "node tools/build_report.mjs --deps /tmp/bp-report-deps"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "marked": "^18.2.1",
+    "mermaid": "^12.3.0",
+    "playwright-core": "^1.65.1"
+  }
+}

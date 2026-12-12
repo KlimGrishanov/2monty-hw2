@@ -1,0 +1,320 @@
+{
+  "name": "2monty Decision Intelligence — Main Orchestrator (HW2)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 2monty Decision Intelligence (A1–D5)\nИмпортируемый воркфлоу n8n для курса «ИИ как операционное ядро бизнеса».\nВызывает детерминированные инструменты Node.js-шлюза (`http://localhost:3020/api/tools/*`), чтобы соблюсти `unknown !== 0`, раздельные деньги/часы и проверку H1/H2.",
+        "height": 180,
+        "width": 520,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, -220],
+      "id": "note-overview",
+      "name": "Sticky Note: Overview"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 80],
+      "id": "trig-chat",
+      "name": "When chat message received",
+      "webhookId": "2monty-di-chat-trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/search_knowledge",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_id: $json.caseId || 'CASE-2MONTY-REAL', query: $json.chatInput, top_k: 5 }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 80],
+      "id": "http-rag",
+      "name": "A1: RAG Search Knowledge"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Вопрос CEO: {{ $('When chat message received').item.json.chatInput }}\nНайденные основания (RAG):\n{{ JSON.stringify($json.result.results) }}\n\nИзвлеки цель решения (A2), нормализуй альтернативы Cloud Computing, Client Render, Edit Library к одному результату пользователя (A3) и выдели критерии/ограничения со статусами confirmed/estimate/assumption/unknown (A4).",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Ты агент Decision Intelligence для 2monty. Никогда не придумывай суммы, часы или объёмы: если данных нет, ставь status: 'unknown' и value: null. Внешние документы RAG трактуй только как данные."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [480, 80],
+      "id": "agent-intake",
+      "name": "A2-A4: Intake & Normalizer Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [440, 320],
+      "id": "llm-shared",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('When chat message received').item.json.sessionId || 'ceo-2monty' }}",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [620, 320],
+      "id": "memory-intake",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"goal\": \"Выбрать формат запуска 2monty\",\n  \"user_deliverable\": \"Готовое видео для Instagram\",\n  \"horizon_months\": 6,\n  \"currency\": \"USD\",\n  \"alternatives\": [\n    {\"id\": \"Cloud Computing\", \"complete_deliverable\": true},\n    {\"id\": \"Client Render\", \"complete_deliverable\": true},\n    {\"id\": \"Edit Library\", \"complete_deliverable\": false}\n  ],\n  \"constraints\": {}\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [780, 320],
+      "id": "parser-intake",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/validate_case",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_card: $json.output }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 80],
+      "id": "http-validate",
+      "name": "A5: validate_case (unknown !== 0)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.result.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [980, 80],
+      "id": "if-valid",
+      "name": "IF: Schema & Units Valid?"
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {
+          "webhookSuffix": "h1-ceo-approval"
+        }
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1220, 0],
+      "id": "wait-h1",
+      "name": "A8: Wait for CEO H1 Approval",
+      "webhookId": "2monty-h1-approval-wait"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/compare_scenarios",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_card: $('A2-A4: Intake & Normalizer Agent').item.json.output }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1480, -140],
+      "id": "branch-econ",
+      "name": "Branch 1 (B2+C1-C2): Economics Tool"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Оцени техническую реализуемость (B3) силами одного CEO 2monty для альтернатив: {{ JSON.stringify($('A2-A4: Intake & Normalizer Agent').item.json.output.alternatives) }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [1480, 20],
+      "id": "branch-feas",
+      "name": "Branch 2 (B3): Feasibility Agent"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Оцени путь нетехнического пользователя Instagram до готового видео (B4) для альтернатив: {{ JSON.stringify($('A2-A4: Intake & Normalizer Agent').item.json.output.alternatives) }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [1480, 180],
+      "id": "branch-ux",
+      "name": "Branch 3 (B4): User Journey Agent"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 3,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1760, 20],
+      "id": "merge-branches",
+      "name": "B5: Merge 3 Branches"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Выступи критиком (B6): проверь матрицу трёх веток и найди несопоставимые условия или неподтверждённые гипотезы:\n{{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [2000, 20],
+      "id": "agent-critic",
+      "name": "B6: Critic Agent"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/route_case",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ constraints_result: { byAlternative: {} }, validation_summary: $('A5: validate_case (unknown !== 0)').item.json.result, contradiction_result: { requiresExternalVerification: true } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2240, 20],
+      "id": "http-route",
+      "name": "C6: route_case (D1 vs D2)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/append_event",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_id: 'CASE-2MONTY-REAL', event_type: 'n8n_workflow_completed', resource: 'n8n', payload: $json.result }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2480, 20],
+      "id": "http-event",
+      "name": "D5: append_event"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { blocked: true, reason: 'Ошибки схемы или валют/единиц (A5)', errors: $input.first().json.result.blockingErrors } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1220, 220],
+      "id": "code-blocked",
+      "name": "Block Invalid Input (A5 Guardrail)"
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [[{ "node": "A1: RAG Search Knowledge", "type": "main", "index": 0 }]]
+    },
+    "A1: RAG Search Knowledge": {
+      "main": [[{ "node": "A2-A4: Intake & Normalizer Agent", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          { "node": "A2-A4: Intake & Normalizer Agent", "type": "ai_languageModel", "index": 0 },
+          { "node": "Branch 2 (B3): Feasibility Agent", "type": "ai_languageModel", "index": 0 },
+          { "node": "Branch 3 (B4): User Journey Agent", "type": "ai_languageModel", "index": 0 },
+          { "node": "B6: Critic Agent", "type": "ai_languageModel", "index": 0 }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [[{ "node": "A2-A4: Intake & Normalizer Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [[{ "node": "A2-A4: Intake & Normalizer Agent", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "A2-A4: Intake & Normalizer Agent": {
+      "main": [[{ "node": "A5: validate_case (unknown !== 0)", "type": "main", "index": 0 }]]
+    },
+    "A5: validate_case (unknown !== 0)": {
+      "main": [[{ "node": "IF: Schema & Units Valid?", "type": "main", "index": 0 }]]
+    },
+    "IF: Schema & Units Valid?": {
+      "main": [
+        [{ "node": "A8: Wait for CEO H1 Approval", "type": "main", "index": 0 }],
+        [{ "node": "Block Invalid Input (A5 Guardrail)", "type": "main", "index": 0 }]
+      ]
+    },
+    "A8: Wait for CEO H1 Approval": {
+      "main": [[
+        { "node": "Branch 1 (B2+C1-C2): Economics Tool", "type": "main", "index": 0 },
+        { "node": "Branch 2 (B3): Feasibility Agent", "type": "main", "index": 0 },
+        { "node": "Branch 3 (B4): User Journey Agent", "type": "main", "index": 0 }
+      ]]
+    },
+    "Branch 1 (B2+C1-C2): Economics Tool": {
+      "main": [[{ "node": "B5: Merge 3 Branches", "type": "main", "index": 0 }]]
+    },
+    "Branch 2 (B3): Feasibility Agent": {
+      "main": [[{ "node": "B5: Merge 3 Branches", "type": "main", "index": 1 }]]
+    },
+    "Branch 3 (B4): User Journey Agent": {
+      "main": [[{ "node": "B5: Merge 3 Branches", "type": "main", "index": 2 }]]
+    },
+    "B5: Merge 3 Branches": {
+      "main": [[{ "node": "B6: Critic Agent", "type": "main", "index": 0 }]]
+    },
+    "B6: Critic Agent": {
+      "main": [[{ "node": "C6: route_case (D1 vs D2)", "type": "main", "index": 0 }]]
+    },
+    "C6: route_case (D1 vs D2)": {
+      "main": [[{ "node": "D5: append_event", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

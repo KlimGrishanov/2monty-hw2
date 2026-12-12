@@ -1,0 +1,39 @@
+{
+  "diagrams": [
+    {
+      "source": "02-architecture.mmd",
+      "parsed": true,
+      "width": 872,
+      "height": 2568,
+      "containsCyrillic": true
+    }
+  ],
+  "screenshots": [
+    "exports/ui-workspace.png",
+    "exports/ui-decision-card.png"
+  ],
+  "html": {
+    "horizontalOverflow": false,
+    "brokenImages": 0,
+    "svgCount": 1,
+    "chapterCount": 5,
+    "emptyCells": 0
+  },
+  "localReferences": {
+    "checked": true,
+    "outsideSubmission": [],
+    "files": [
+      "exports/02-architecture.svg",
+      "exports/02-architecture.pdf",
+      "exports/test-results.json",
+      "tests/calculator.test.mjs",
+      "tests/rag-and-guardrails.test.mjs",
+      "tests/llm-and-db.test.mjs",
+      "tests/e2e-agent.test.mjs",
+      "tests/regression-eval.test.mjs",
+      "02-architecture-and-pipeline.md",
+      "04-testing-and-reliability.md",
+      "03-ux-and-scenarios.md"
+    ]
+  }
+}

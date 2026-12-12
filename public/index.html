@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2monty · Decision Intelligence Agent (ДЗ 2)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="40" height="40" xmlns="http://www.w3.org/2000/svg">
+          <rect width="40" height="40" rx="10" fill="#C5F154"/>
+          <rect x="9" y="21" width="5" height="10" rx="1.5" fill="#090B08"/>
+          <rect x="17.5" y="15" width="5" height="16" rx="1.5" fill="#090B08"/>
+          <rect x="26" y="10" width="5" height="21" rx="1.5" fill="#090B08"/>
+        </svg>
+      </div>
+      <div>
+        <h1>2monty Decision Intelligence</h1>
+        <p class="subtitle">Гибридный агент A1-E2 · ДЗ 2</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="llmBadge" class="pill pill-info">Demo</span>
+      <button id="btnSettings" class="btn btn-secondary">Настройки LLM</button>
+      <button id="btnNewCase" class="btn btn-primary">+ Новый кейс</button>
+      <a id="dashboardLink" class="btn btn-accent" href="http://127.0.0.1:3030" target="_blank" rel="noopener">Дашборд ДЗ 3 ↗</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Кейсы</h2>
+          <span id="casesCount" class="badge">0</span>
+        </div>
+        <div id="casesList" class="cases-list"></div>
+      </div>
+
+      <div class="panel chaos-panel">
+        <div class="panel-header">
+          <h2>Стресс-тесты</h2>
+        </div>
+        <div class="chaos-buttons">
+          <button class="btn btn-warn btn-sm" data-chaos="currency_mismatch">Конфликт валют</button>
+          <button class="btn btn-warn btn-sm" data-chaos="unit_mismatch">Часы и деньги</button>
+          <button class="btn btn-danger btn-sm" data-chaos="prompt_injection">Prompt Injection</button>
+          <button class="btn btn-secondary btn-sm" data-chaos="llm_timeout_fallback">LLM 429 → Fallback</button>
+          <button class="btn btn-secondary btn-sm" data-chaos="numeric_hallucination">Галлюцинация C5</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div id="uiErrorBanner" class="banner banner-err" style="display:none"></div>
+      <section class="stepper" id="stepper">
+        <div class="step" data-step="1"><span>1</span>Постановка A1-A7</div>
+        <div class="step" data-step="2"><span>2</span>Ворота H1</div>
+        <div class="step" data-step="3"><span>3</span>Ветки B1-B6</div>
+        <div class="step" data-step="4"><span>4</span>Расчёт C1-C6</div>
+        <div class="step" data-step="5"><span>5</span>Решение H2 · E</div>
+      </section>
+
+      <section id="caseHeaderCard" class="card"></section>
+      <section id="activeActionZone" class="card"></section>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="comparison">Сравнение и пороги</button>
+        <button class="tab" data-tab="trace">Трассировка</button>
+        <button class="tab" data-tab="rag">RAG и пересмотр</button>
+        <button class="tab" data-tab="feedback">Решения и отзывы</button>
+      </div>
+
+      <section id="tab-comparison" class="tab-content active"></section>
+      <section id="tab-trace" class="tab-content"></section>
+      <section id="tab-rag" class="tab-content"></section>
+      <section id="tab-feedback" class="tab-content"></section>
+    </main>
+  </div>
+
+  <!-- Modal: New Case -->
+  <dialog id="newCaseDialog" class="dialog">
+    <form id="newCaseForm" method="dialog">
+      <h3>Новый кейс</h3>
+      <label>Название
+        <input name="title" required value="Выбор формата пилота 2monty для агентств" />
+      </label>
+      <label>Задача CEO
+        <textarea name="prompt" rows="3" required>Сравни Cloud Computing, Client Render и Edit Library для запуска с 200 видео/мес при ограниченном бюджете.</textarea>
+      </label>
+      <div class="grid-2">
+        <label>Горизонт (мес)
+          <input name="horizonMonths" type="number" min="1" max="36" value="6" />
+        </label>
+        <label>Валюта
+          <select name="currency">
+            <option value="USD" selected>USD</option>
+            <option value="RUB">RUB</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </label>
+        <label>Профиль данных
+          <select name="preset">
+            <option value="quantitative" selected>Оценочные суммы и пороги (D1)</option>
+            <option value="qualitative">Качественный, без цифр: unknown (D2)</option>
+          </select>
+        </label>
+        <label>Видео/мес (пусто = unknown)
+          <input name="monthlyUnits" type="number" min="1" value="200" />
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('newCaseDialog').close()">Отмена</button>
+        <button type="submit" class="btn btn-primary">Запустить (A1-A8)</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: LLM Settings -->
+  <dialog id="llmDialog" class="dialog">
+    <form id="llmForm" method="dialog">
+      <h3>Настройки LLM</h3>
+      <p class="hint">По умолчанию включён локальный режим Demo. Для внешнего API укажите ключ; при сбое сработает fallback.</p>
+      <label>Режим
+        <select name="mode" id="cfgMode">
+          <option value="demo">Demo (локальный движок)</option>
+          <option value="openai">OpenAI-совместимый API</option>
+        </select>
+      </label>
+      <label>Base URL
+        <input name="baseUrl" id="cfgBaseUrl" placeholder="https://api.openai.com/v1" />
+      </label>
+      <label>Модель
+        <input name="model" id="cfgModel" placeholder="gpt-4o-mini" />
+      </label>
+      <label>API Key (опционально, в БД не хранится)
+        <input name="apiKey" id="cfgApiKey" type="password" placeholder="sk-..." />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('llmDialog').close()">Закрыть</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

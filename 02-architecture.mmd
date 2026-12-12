@@ -1,0 +1,34 @@
+flowchart TD
+  subgraph SG1["1. Вход и постановка (A1–A8)"]
+    CEO["CEO 2monty (H1 / H2 / H3)<br/>Веб-UI (:3020) или n8n Webhook"] --> G1["Guardrails входа<br/>detectPromptInjection + redactSecrets"]
+    G1 --> A1["A1–A7: RAG search_knowledge (BM25)<br/>+ validate_case (unknown !== 0)"]
+    A1 --> H1{"Ворота H1 (A8)<br/>Подтвердить условия?"}
+    H1 -->|Правки, макс. 3 цикла| A7["Цикл уточнения A7 → A3 → A5"]
+    A7 --> H1
+  end
+
+  subgraph SG2["2. Три параллельные ветки по замороженной версии (B1–B6)"]
+    B1["B1: Замороженная версия vN<br/>Параллельный запуск (Promise.all)"]
+    B1 --> B2["Ветка 1: Экономика B2<br/>compare_scenarios (C1–C2)<br/>check_constraints (C3)"]
+    B1 --> B3["Ветка 2: Реализуемость B3<br/>OpenAI / Demo<br/>Retry + Backoff + Fallback"]
+    B1 --> B4["Ветка 3: Путь пользователя B4<br/>Готовое видео vs конструктор"]
+    B2 --> B5["B5–B6: Консолидация<br/>и Критик противоречий"]
+    B3 --> B5
+    B4 --> B5
+  end
+
+  subgraph SG3["3. Расчёты, маршрут и память (C4–E2)"]
+    C4["C4–C5: find_thresholds<br/>+ цена выбора + verifyNumericGrounding"] --> C6{"C6: route_case"}
+    C6 -->|Есть допустимые / условные| D1["D1: Карточка сравнения"]
+    C6 -->|Нет допустимых или критичные unknown| D2["D2: План проверки пробелов"]
+    D1 --> H2{"Ворота H2 (D3)<br/>Решение CEO + Lock версии"}
+    D2 --> H2
+    H2 --> D4["D4–D5: save_decision + append_event<br/>SQLite WAL (hw2/data/decision_intelligence.db)"]
+    D4 -->|Новые факты пилота| E1["E1–E2: Анализ влияния<br/>+ invalidate_assessments (vN+1)"]
+    E1 --> B1
+    D4 -.->|Живое чтение| HW3["Дашборд мониторинга ДЗ 3 (:3030)"]
+  end
+
+  H1 -->|Подтвердить| B1
+  H1 -->|Отклонить| D2
+  B5 --> C4

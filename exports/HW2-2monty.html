@@ -1,0 +1,560 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HW2 — Агент Decision Intelligence для 2monty</title><style>
+    @page{size:A4 landscape;margin:13mm 12mm 15mm;background:#090B08}
+    *{box-sizing:border-box}html{color:#E8EEE4;background:#090B08}body{margin:0;font:14px/1.55 Inter,Arial,sans-serif;background:#090B08;color:#E8EEE4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    main{max-width:1440px;margin:32px auto;background:#111510;border:1px solid #263022;border-radius:12px;padding:40px 48px;box-shadow:0 14px 40px rgba(0,0,0,0.45)}
+    h1{font-size:30px;line-height:1.2;color:#FFFFFF}h2{font-size:23px;line-height:1.25;color:#FFFFFF;border-bottom:2px solid #C5F154;padding-bottom:8px}h3{font-size:17px;color:#C5F154}
+    p{margin:10px 0}a{color:#C5F154;text-decoration:none}a:hover{text-decoration:underline}
+    nav{font-size:13px;padding:12px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12px;line-height:1.4}
+    th,td{border:1px solid #263022;padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#182015;color:#C5F154}tr:nth-child(even)td{background:#141913}
+    code{font:11px ui-monospace,monospace;background:#1C2319;color:#D6FA72;padding:1px 4px;border-radius:3px}
+    img{max-width:100%;height:auto;border:1px solid #263022;border-radius:8px;margin:10px 0}
+    .chapter{margin-top:44px}.diagram-preview{margin:20px 0;padding:12px;border:1px solid #263022;border-radius:8px;background:#0D100C}
+    .diagram-preview svg{display:block;width:100%!important;max-width:100%!important;height:auto!important;max-height:620px;background:#0D100C}
+    figcaption{font-size:11px;color:#9AA496;margin-top:8px}
+    @media print{html,body{background:#090B08;color:#E8EEE4}body{font-size:9.5pt;line-height:1.4}main{max-width:none;margin:0;padding:0;border:none;border-radius:0;background:#090B08;box-shadow:none}.chapter{break-before:page;margin-top:0}h1,h2,h3{break-after:avoid}tr{break-inside:avoid}thead{display:table-header-group}a{color:#C5F154}img{max-height:145mm;break-inside:avoid}nav{display:none}}
+  </style></head><body><main><header class="cover"><h1>HW2 — Реализация ИИ-агента Decision Intelligence для 2monty</h1>
+<p><strong>Направление:</strong> Аналитика. <strong>База процесса:</strong> целевая модель TO-BE из HW1 (<code>CASE-2MONTY-REAL</code>).</p>
+<p>Работа представляет собой полностью реализованный гибридный ИИ-агент на Node.js 24 и SQLite (<code>node:sqlite</code>) с веб-интерфейсом CEO, изолированным RAG, 9+ детерминированными инструментами, защитой от галлюцинаций и инъекций, 17 автотестами и экспортируемыми воркфлоу для <code>n8n</code>.</p>
+<nav><a href="#chapter-1">1 Паспорт ИИ-агента</a> · <a href="#chapter-2">2 Архитектура и соответствие TO-BE</a> · <a href="#chapter-3">3 Взаимодействие с пользователем и сценарии</a> · <a href="#chapter-4">4 Тестирование и надёжность</a> · <a href="#chapter-5">5 Покрытие критериев курса и источники</a></nav></header><section class="chapter" id="chapter-1"><h2>1 Паспорт ИИ-агента</h2><p>Паспорт фиксирует инженерный контракт агента в соответствии с целевой моделью TO-BE из HW1 и требованиями к спецификации агента (Лекция 3, слайд 10; Экзамен, критерий A4).</p>
+<h3>Идентификация и назначение</h3>
+<table>
+<thead>
+<tr>
+<th>Поле паспорта</th>
+<th>Значение</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Идентификатор и версия</td>
+<td><code>2monty-decision-intelligence</code> · текущая стабильная версия <code>v1.1</code> (базовая <code>v1.0</code>)</td>
+</tr>
+<tr>
+<td>Роль агента</td>
+<td>Подготовка сопоставимого сравнения продуктовых альтернатив и фиксация цены выбора для CEO</td>
+</tr>
+<tr>
+<td>Бизнес-цель</td>
+<td>Сократить ручной сбор и сведение аргументов, исключить ложные выводы из недоказанной экономики и сохранить воспроизводимую историю решений</td>
+</tr>
+<tr>
+<td>Владелец процесса и аудитория</td>
+<td>CEO 2monty (единственный участник команды)</td>
+</tr>
+<tr>
+<td>Тип архитектуры</td>
+<td>Гибридный оркестратор: каркас workflow + 3 параллельные ветки оценки (<code>B2+C1–C3</code>, <code>B3</code>, <code>B4</code>) + детерминированный расчётный контур + человек в контуре (<code>H0–H3</code>)</td>
+</tr>
+<tr>
+<td>Входные данные</td>
+<td>Вопрос CEO, описание продукта/пайплайна, альтернативы, критерии/ограничения с единицами и статусами (<code>confirmed</code>/<code>estimate</code>/<code>assumption</code>/<code>unknown</code>), база оснований (<code>evidence_items</code>)</td>
+</tr>
+<tr>
+<td>Формат результата</td>
+<td>Структурированная карточка сравнения (<code>D1_COMPARISON_CARD</code>) или план проверки критических пробелов (<code>D2_VERIFICATION_PLAN</code>), плюс сохранённая запись решения (<code>decisions</code>) и журнал событий (<code>events</code>)</td>
+</tr>
+</tbody></table>
+<h3>Разрешённые и запрещённые действия (Границы полномочий)</h3>
+<ol>
+<li><strong>Что агент вправе делать автономно (<code>H0</code>):</strong><ul>
+<li>читать версию кейса и документы-основания строго внутри <code>case_id</code> (+ глобальные правила <code>GLOBAL</code>);</li>
+<li>нормализовать альтернативы, извлекать ограничения и собирать пакет существенных вопросов (<code>A6</code>);</li>
+<li>проверять схему, валюты, единицы и вычислять расходы/пороги детерминированным кодом;</li>
+<li>запускать 3 параллельные ветки анализа по одной замороженной версии условий;</li>
+<li>записывать шаги трассировки (<code>trace_steps</code>) и идемпотентные события (<code>events</code>).</li>
+</ul>
+</li>
+<li><strong>Что агент НЕ имеет права делать без явного подтверждения CEO:</strong><ul>
+<li>переходить к расчётам и сравнению альтернатив до подтверждения условий на воротах <strong><code>H1</code> (<code>A8</code>)</strong>;</li>
+<li>принимать и сохранять итоговое решение (<code>select_alternative</code>, <code>run_verification_plan</code>, <code>narrow_scope</code>, <code>defer</code>) без <code>actor === &#39;CEO&#39;</code> на воротах <strong><code>H2</code> (<code>D3–D4</code>)</strong> — запрет продублирован на уровне кода в <code>validateCeoActionGuard</code>;</li>
+<li>подменять <code>unknown</code> нулём или объединять в одну сумму деньги компании, часы CEO и время пользователя;</li>
+<li>выдумывать числа в объяснении цены выбора (<code>C5</code> проверяется функцией <code>verifyNumericGrounding</code>);</li>
+<li>запускать разработку, заказывать инфраструктуру или менять продукт 2monty.</li>
+</ul>
+</li>
+</ol>
+<h3>Инструменты агента (принцип Least Privilege)</h3>
+<table>
+<thead>
+<tr>
+<th>Инструмент</th>
+<th>Тип</th>
+<th>Назначение и правило защиты</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>read_case</code></td>
+<td>Чтение</td>
+<td>Возвращает точную версию карточки кейса и флаг подтверждения <code>conditions_approved</code></td>
+</tr>
+<tr>
+<td><code>read_evidence</code></td>
+<td>Чтение</td>
+<td>Возвращает документы-основания строго в пределах <code>case_id</code> и <code>GLOBAL</code></td>
+</tr>
+<tr>
+<td><code>search_knowledge</code></td>
+<td>RAG (BM25 + embeddings)</td>
+<td>Изолированный по <code>case_id</code> поиск фрагментов; прогоняет тексты через <code>sanitizeUntrustedEvidence</code></td>
+</tr>
+<tr>
+<td><code>validate_case</code></td>
+<td>Детерминированный код</td>
+<td>Проверка обязательных полей, валют (<code>CURRENCY_MISMATCH</code>), единиц (<code>UNIT_MISMATCH</code>) и правила <code>unknown !== 0</code></td>
+</tr>
+<tr>
+<td><code>request_conditions_approval</code></td>
+<td>Human Gate <code>H1</code></td>
+<td>Переводит прогон в статус <code>waiting_h1</code> до ответа CEO</td>
+</tr>
+<tr>
+<td><code>compare_scenarios</code></td>
+<td>Детерминированный код</td>
+<td>Считает разовые/текущие деньги, часы CEO и усилия пользователя раздельно; при пропуске возвращает <code>null</code></td>
+</tr>
+<tr>
+<td><code>check_constraints</code></td>
+<td>Детерминированный код</td>
+<td>Выдаёт статус <code>pass</code> / <code>fail</code> / <code>unverified</code>; <code>unknown</code> никогда не даёт <code>pass</code></td>
+</tr>
+<tr>
+<td><code>find_thresholds</code></td>
+<td>Детерминированный код</td>
+<td>Вычисляет пороги смены допустимости и точки безубыточности либо <code>calculation_impossible</code></td>
+</tr>
+<tr>
+<td><code>route_case</code></td>
+<td>Детерминированный код</td>
+<td>Маршрутизирует кейс в <code>D1_COMPARISON_CARD</code> или <code>D2_VERIFICATION_PLAN</code></td>
+</tr>
+<tr>
+<td><code>save_decision</code></td>
+<td>Запись (H2 + версия)</td>
+<td>Проверяет <code>actor === &#39;CEO&#39;</code>, оптимистичную блокировку <code>expectedVersion === current_version</code> и идемпотентность <code>client_request_id</code></td>
+</tr>
+<tr>
+<td><code>append_event</code></td>
+<td>Запись (идемпотентная)</td>
+<td><code>INSERT OR IGNORE</code> по <code>event_id</code>; повтор события не создаёт дубль</td>
+</tr>
+<tr>
+<td><code>invalidate_assessments</code></td>
+<td>Запись (<code>E2</code>)</td>
+<td>Помечает прошлую версию устаревшей и создаёт <code>version + 1</code></td>
+</tr>
+</tbody></table>
+<h3>Технические лимиты и защита (Agent Harness)</h3>
+<table>
+<thead>
+<tr>
+<th>Параметр</th>
+<th>Значение</th>
+<th>Зачем нужен</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MAX_CLARIFICATION_LOOPS</code></td>
+<td><code>3</code></td>
+<td>Исключает бесконечный цикл уточнений <code>A6 → A7 → A3</code></td>
+</tr>
+<tr>
+<td><code>MAX_TOOL_CALLS</code></td>
+<td><code>24</code></td>
+<td>Ограничивает число вызовов инструментов на один прогон (проверка <code>enforceHarnessLimits</code>)</td>
+</tr>
+<tr>
+<td><code>MAX_TOKENS_PER_RUN</code></td>
+<td><code>32 000</code></td>
+<td>Ограничивает суммарный бюджет токенов на один прогон (достаточно для <code>A1–D3</code> с запасом, при превышении переводит run в <code>blocked</code>)</td>
+</tr>
+<tr>
+<td><code>RUN_TIMEOUT_MS</code></td>
+<td><code>60 000 мс</code></td>
+<td>Ограничивает общее время одного прогона агента (<code>enforceHarnessLimits</code> блокирует зависший прогон с <code>RUN_TIMEOUT_EXCEEDED</code>)</td>
+</tr>
+<tr>
+<td><code>LLM_TIMEOUT_MS</code> / <code>LLM_MAX_RETRIES</code></td>
+<td><code>20 000 мс</code> / <code>2</code></td>
+<td>Защита от зависания внешнего провайдера + exponential backoff</td>
+</tr>
+<tr>
+<td>Fallback-политика (<code>v1.1</code>)</td>
+<td>Включена</td>
+<td>При <code>429</code>/таймауте внешнего LLM выполняется контролируемый откат к локальному движку</td>
+</tr>
+<tr>
+<td>Изоляция секретов</td>
+<td><code>redactSecrets</code></td>
+<td>API-ключи не передаются в промты и вырезаются до записи в SQLite</td>
+</tr>
+</tbody></table>
+</section><section class="chapter" id="chapter-2"><h2>2 Архитектура и соответствие TO-BE</h2><p>Агент реализует 100% логики целевого процесса из HW1 без упрощения: интеллектуальная работа (смысл, выделение альтернатив, оценка пути пользователя и критика) отделена от детерминированных проверок схемы, расчётов, порогов и контроля версий.</p>
+<h3>Слойность системы</h3>
+<ol>
+<li><strong>Слой взаимодействия (UI + n8n):</strong> веб-приложение <code>hw2/public/</code> (<code>:3020</code>) и два импортируемых n8n-воркфлоу (<code>hw2/n8n/01-di-orchestrator-workflow.json</code>, <code>02-di-revision-webhook.json</code>), вызывающие единый REST-шлюз инструментов <code>/api/tools/*</code>.</li>
+<li><strong>Слой LLM и Fallback (<code>src/llm-client.mjs</code>):</strong> поддерживает любой OpenAI-совместимый API (<code>gpt-4o-mini</code>, OpenRouter, локальный endpoint) с таймаутами, повторными попытками (<code>exponential backoff</code>) и контролируемым откатом к встроенному контекстному движку <code>demo</code> при недоступности внешнего провайдера.</li>
+<li><strong>Слой знаний (RAG, <code>src/rag.mjs</code>):</strong> чанкинг по ~450 символов с перекрытием 80, индексация и поиск BM25 (+ гибридный векторный реранкинг при наличии <code>DI_LLM_EMBED_MODEL</code>), строгая изоляция по <code>case_id</code> и защита от инъекций в документах.</li>
+<li><strong>Детерминированный контур и Guardrails (<code>src/calculator.mjs</code>, <code>src/guardrails.mjs</code>):</strong> проверка валют и единиц, раздельный учёт денег компании / часов CEO / усилий пользователя, проверка <code>unknown !== 0</code>, расчёт порогов <code>C4</code>, перехват выдуманных чисел в <code>C5</code> (<code>verifyNumericGrounding</code>) и запрет сохранения решения без <code>actor === &#39;CEO&#39;</code>.</li>
+<li><strong>Память, версии и наблюдаемость (<code>src/db.mjs</code>, <code>src/tools.mjs</code>):</strong> SQLite в режиме WAL (<code>cases</code>, <code>case_versions</code>, <code>evidence_items</code>, <code>runs</code>, <code>trace_steps</code>, <code>decisions</code>, <code>events</code>, <code>feedback</code>) с оптимистичной блокировкой и идемпотентными событиями.</li>
+</ol>
+<h3>Матрица реализации всех 27 навыков HW1</h3>
+<table>
+<thead>
+<tr>
+<th>Навык HW1</th>
+<th>Тип</th>
+<th>Модуль и реализация в коде (<code>hw2/src/</code>)</th>
+<th>Узел в экспорте n8n</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>A1</code> Получать контекст кейса</td>
+<td>Автоматизация / RAG</td>
+<td><code>tools.mjs:read_case</code> + <code>rag.mjs:searchEvidenceRag</code></td>
+<td><code>A1: RAG Search Knowledge</code></td>
+</tr>
+<tr>
+<td><code>A2</code> Выделять задачу решения</td>
+<td>Когнитивный (LLM)</td>
+<td><code>llm-client.mjs:runDeterministicSkillEngine(&#39;A2&#39;)</code> / OpenAI</td>
+<td><code>A2-A4: Intake &amp; Normalizer Agent</code></td>
+</tr>
+<tr>
+<td><code>A3</code> Нормализовать альтернативы</td>
+<td>Когнитивный (LLM)</td>
+<td><code>llm-client.mjs</code> (<code>A3</code>) — отмечает неполный объём <code>Edit Library</code></td>
+<td><code>A2-A4: Intake &amp; Normalizer Agent</code></td>
+</tr>
+<tr>
+<td><code>A4</code> Извлекать критерии и ограничения</td>
+<td>Когнитивный (LLM)</td>
+<td><code>llm-client.mjs</code> (<code>A4</code>) — сохраняет статусы данных</td>
+<td><code>A2-A4: Intake &amp; Normalizer Agent</code></td>
+</tr>
+<tr>
+<td><code>A5</code> Проверять структуру входов</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:validateCase</code> (<code>CURRENCY_MISMATCH</code>, <code>UNIT_MISMATCH</code>, <code>UNKNOWN_COERCED_ZERO</code>)</td>
+<td><code>A5: validate_case</code> + <code>IF</code></td>
+</tr>
+<tr>
+<td><code>A6</code> Формировать существенные уточнения</td>
+<td>Когнитивный (LLM)</td>
+<td><code>llm-client.mjs</code> (<code>A6</code>) — один пакет вопросов</td>
+<td>Пакет уточнений в UI / Agent</td>
+</tr>
+<tr>
+<td><code>A7</code> Разбирать уточнения</td>
+<td>Когнитивный (LLM)</td>
+<td><code>agent.mjs:submitClarification</code> + <code>A7</code></td>
+<td>Цикл уточнений в Intake</td>
+</tr>
+<tr>
+<td><code>A8</code> Получать подтверждение условий</td>
+<td>Human Gate <code>H1</code></td>
+<td><code>agent.mjs:respondH1Approval</code> + <code>request_conditions_approval</code></td>
+<td><code>A8: Wait for CEO H1 Approval</code></td>
+</tr>
+<tr>
+<td><code>B1</code> Собирать контекст оценки</td>
+<td>Оркестрация</td>
+<td><code>agent.mjs:runStage2And3Pipeline</code> (<code>Promise.all</code> 3 веток по одной <code>case_version</code>)</td>
+<td>Fan-Out из <code>A8</code> на 3 ветки</td>
+</tr>
+<tr>
+<td><code>B2</code> Структурировать затраты</td>
+<td>Когнитивный (LLM)</td>
+<td>Ветка 1: <code>B2</code> перед расчётом <code>C1–C2</code></td>
+<td><code>Branch 1: Economics Tool</code></td>
+</tr>
+<tr>
+<td><code>B3</code> Оценивать реализуемость</td>
+<td>Когнитивный (LLM)</td>
+<td>Ветка 2: <code>B3</code> с retry/backoff и контролируемым fallback</td>
+<td><code>Branch 2: Feasibility Agent</code></td>
+</tr>
+<tr>
+<td><code>B4</code> Оценивать путь пользователя</td>
+<td>Когнитивный (LLM)</td>
+<td>Ветка 3: <code>B4</code> — готовность видео vs ручная сборка</td>
+<td><code>Branch 3: User Journey Agent</code></td>
+</tr>
+<tr>
+<td><code>B5</code> Консолидировать оценки</td>
+<td>Когнитивный (LLM)</td>
+<td><code>B5</code> после завершения всех 3 веток</td>
+<td><code>B5: Merge 3 Branches</code></td>
+</tr>
+<tr>
+<td><code>B6</code> Находить противоречия</td>
+<td>Когнитивный (LLM)</td>
+<td><code>B6</code> — проверка сопоставимости и гипотезы о токенах</td>
+<td><code>B6: Critic Agent</code></td>
+</tr>
+<tr>
+<td><code>C1</code> Валидировать расчётные параметры</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:validateCostInputs</code> (<code>unknown !== 0</code>)</td>
+<td>Внутри <code>compare_scenarios</code></td>
+</tr>
+<tr>
+<td><code>C2</code> Вычислять затраты и трудоёмкость</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:compareScenarios</code></td>
+<td><code>POST /api/tools/compare_scenarios</code></td>
+</tr>
+<tr>
+<td><code>C3</code> Проверять допустимость</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:checkConstraints</code> (<code>pass</code>/<code>fail</code>/<code>unverified</code>)</td>
+<td><code>POST /api/tools/check_constraints</code></td>
+</tr>
+<tr>
+<td><code>C4</code> Пересчитывать сценарии и пороги</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:findThresholds</code></td>
+<td><code>POST /api/tools/find_thresholds</code></td>
+</tr>
+<tr>
+<td><code>C5</code> Объяснять цену выбора</td>
+<td>Когнитивный + Guardrail</td>
+<td><code>C5</code> + <code>guardrails.mjs:verifyNumericGrounding</code></td>
+<td>Вывод после <code>C4</code></td>
+</tr>
+<tr>
+<td><code>C6</code> Выбирать маршрут результата</td>
+<td>Детерминированный</td>
+<td><code>calculator.mjs:routeCase</code> (<code>D1</code> vs <code>D2</code>)</td>
+<td><code>C6: route_case</code></td>
+</tr>
+<tr>
+<td><code>D1</code> Готовить карточку сравнения</td>
+<td>Когнитивный (LLM)</td>
+<td><code>D1</code> — альтернативы, цена выбора, условия пересмотра</td>
+<td>Карточка в UI / ответ агента</td>
+</tr>
+<tr>
+<td><code>D2</code> Планировать проверку пробелов</td>
+<td>Когнитивный (LLM)</td>
+<td><code>D2</code> — минимальные действия проверки при <code>unknown</code></td>
+<td>Маршрут проверки D2</td>
+</tr>
+<tr>
+<td><code>D3</code> Обрабатывать выбор CEO</td>
+<td>Когнитивный + Guardrail</td>
+<td><code>agent.mjs:submitCeoDecision</code> + <code>validateCeoActionGuard</code></td>
+<td><code>H2</code> форма выбора CEO</td>
+</tr>
+<tr>
+<td><code>D4</code> Сохранять решение с основаниями</td>
+<td>Детерминированный</td>
+<td><code>tools.mjs:save_decision</code> (оптимистичная блокировка версии)</td>
+<td><code>POST /api/tools/save_decision</code></td>
+</tr>
+<tr>
+<td><code>D5</code> Фиксировать события и метрики</td>
+<td>Детерминированный</td>
+<td><code>tools.mjs:append_event</code> (идемпотентность <code>INSERT OR IGNORE</code>)</td>
+<td><code>D5: append_event</code></td>
+</tr>
+<tr>
+<td><code>E1</code> Определять влияние новых данных</td>
+<td>Когнитивный (LLM)</td>
+<td><code>agent.mjs:submitNewEvidence</code> (<code>E1</code>)</td>
+<td><code>02-di-revision-webhook.json</code> (<code>E1</code>)</td>
+</tr>
+<tr>
+<td><code>E2</code> Обновлять версии оценок</td>
+<td>Детерминированный</td>
+<td><code>tools.mjs:invalidate_assessments</code> (<code>vN → vN+1</code>)</td>
+<td><code>E2: invalidate_assessments</code></td>
+</tr>
+</tbody></table>
+<figure class="diagram-preview"><a href="02-architecture.svg"><svg id="diagram_arch_hw2" width="871.578125" xmlns="http://www.w3.org/2000/svg" class="flowchart" height="2567.84375" viewBox="29 4 871.578125 2567.84375" role="graphics-document document" aria-roledescription="flowchart-v2"><style>#diagram_arch_hw2{font-family:Inter,Arial,sans-serif;font-size:14px;fill:#F3F6F0;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#diagram_arch_hw2 .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#diagram_arch_hw2 .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#diagram_arch_hw2 .error-icon{fill:#222618;}#diagram_arch_hw2 .error-text{fill:#ddd9e7;stroke:#ddd9e7;}#diagram_arch_hw2 .edge-thickness-normal{stroke-width:1px;}#diagram_arch_hw2 .edge-thickness-thick{stroke-width:3.5px;}#diagram_arch_hw2 .edge-pattern-solid{stroke-dasharray:0;}#diagram_arch_hw2 .edge-thickness-invisible{stroke-width:0;fill:none;}#diagram_arch_hw2 .edge-pattern-dashed{stroke-dasharray:3;}#diagram_arch_hw2 .edge-pattern-dotted{stroke-dasharray:2;}#diagram_arch_hw2 .marker{fill:#90A87E;stroke:#90A87E;}#diagram_arch_hw2 .marker.cross{stroke:#90A87E;}#diagram_arch_hw2 svg{font-family:Inter,Arial,sans-serif;font-size:14px;}#diagram_arch_hw2 p{margin:0;}#diagram_arch_hw2 .label{font-family:Inter,Arial,sans-serif;color:#F3F6F0;}#diagram_arch_hw2 .cluster-label text{fill:#ddd9e7;}#diagram_arch_hw2 .cluster-label span{color:#ddd9e7;}#diagram_arch_hw2 .cluster-label span p{background-color:transparent;}#diagram_arch_hw2 .label text,#diagram_arch_hw2 span{fill:#F3F6F0;color:#F3F6F0;}#diagram_arch_hw2 .node rect,#diagram_arch_hw2 .node circle,#diagram_arch_hw2 .node ellipse,#diagram_arch_hw2 .node polygon,#diagram_arch_hw2 .node path{fill:#172014;stroke:#8FBE42;stroke-width:1px;}#diagram_arch_hw2 .rough-node .label text,#diagram_arch_hw2 .node .label text,#diagram_arch_hw2 .image-shape .label,#diagram_arch_hw2 .icon-shape .label{text-anchor:middle;}#diagram_arch_hw2 .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#diagram_arch_hw2 .rough-node .label,#diagram_arch_hw2 .node .label,#diagram_arch_hw2 .image-shape .label,#diagram_arch_hw2 .icon-shape .label{text-align:center;}#diagram_arch_hw2 .node.clickable{cursor:pointer;}#diagram_arch_hw2 .root .anchor path{fill:#90A87E!important;stroke-width:0;stroke:#90A87E;}#diagram_arch_hw2 .arrowheadPath{fill:#f2eff3;}#diagram_arch_hw2 .edgePaths .path{stroke:#90A87E;stroke-width:1px;}#diagram_arch_hw2 .flowchart-link{stroke:#90A87E;fill:none;}#diagram_arch_hw2 .edgeLabel{background-color:#121710;text-align:center;}#diagram_arch_hw2 .edgeLabel p{background-color:#121710;}#diagram_arch_hw2 .edgeLabel rect{opacity:0.5;background-color:#121710;fill:#121710;}#diagram_arch_hw2 .labelBkg{background-color:rgba(18, 23, 16, 0.5);}#diagram_arch_hw2 .cluster rect{fill:#121710;stroke:#3D5031;stroke-width:1px;}#diagram_arch_hw2 .cluster text{fill:#ddd9e7;}#diagram_arch_hw2 .cluster span{color:#ddd9e7;}#diagram_arch_hw2 .node .collapsed-indicator{fill:#3D5031;stroke:none;opacity:0.6;}#diagram_arch_hw2 .node .collapsed-separator{stroke:#3D5031;stroke-width:0.75px;}#diagram_arch_hw2 div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:Inter,Arial,sans-serif;font-size:12px;background:#222618;border:1px solid hsl(77.1428571429, 0%, 22.1568627451%);border-radius:2px;pointer-events:none;z-index:100;}#diagram_arch_hw2 .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#F3F6F0;}#diagram_arch_hw2 rect.text{fill:none;stroke-width:0;}#diagram_arch_hw2 .icon-shape,#diagram_arch_hw2 .image-shape{background-color:#121710;text-align:center;}#diagram_arch_hw2 .icon-shape p,#diagram_arch_hw2 .image-shape p{background-color:#121710;padding:2px;}#diagram_arch_hw2 .icon-shape .label rect,#diagram_arch_hw2 .image-shape .label rect{opacity:0.5;background-color:#121710;fill:#121710;}#diagram_arch_hw2 .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#diagram_arch_hw2 .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#diagram_arch_hw2 .node .neo-node{stroke:#8FBE42;}#diagram_arch_hw2 [data-look="neo"].node rect,#diagram_arch_hw2 [data-look="neo"].cluster rect,#diagram_arch_hw2 [data-look="neo"].node polygon{stroke:url(#diagram_arch_hw2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#diagram_arch_hw2 [data-look="neo"].swimlane.cluster rect{filter:none;}#diagram_arch_hw2 [data-look="neo"].node path{stroke:url(#diagram_arch_hw2-gradient);stroke-width:1px;}#diagram_arch_hw2 [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#diagram_arch_hw2 [data-look="neo"].node .neo-line path{stroke:#8FBE42;filter:none;}#diagram_arch_hw2 [data-look="neo"].node circle{stroke:url(#diagram_arch_hw2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#diagram_arch_hw2 [data-look="neo"].node circle .state-start{fill:#000000;}#diagram_arch_hw2 [data-look="neo"].icon-shape .icon{fill:url(#diagram_arch_hw2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#diagram_arch_hw2 [data-look="neo"].icon-shape .icon-neo path{stroke:url(#diagram_arch_hw2-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#diagram_arch_hw2 :root{--mermaid-font-family:Inter,Arial,sans-serif;}</style><g><marker id="diagram_arch_hw2_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto"><path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></polygon></marker><marker id="diagram_arch_hw2_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="diagram_arch_hw2_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"></circle></marker><marker id="diagram_arch_hw2_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="diagram_arch_hw2_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"></circle></marker><marker id="diagram_arch_hw2_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"></path></marker><marker id="diagram_arch_hw2_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"></path></marker><g class="root"><g class="clusters"><g class="cluster " id="diagram_arch_hw2-SG3" data-look="neo"><rect style="" x="89.69018229166664" y="1364.828125" width="601.65859375" height="1199.015625"></rect><g class="cluster-label " transform="translate(263.62885416666666, 1364.828125)"><foreignObject width="253.78125" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5;"><span class="nodeLabel "><p>3. Расчёты, маршрут и память (C4–E2)</p></span></div></foreignObject></g></g><g class="cluster " id="diagram_arch_hw2-SG2" data-look="neo"><rect style="" x="37" y="881.828125" width="801.109375" height="423"></rect><g class="cluster-label " transform="translate(237.375, 881.828125)"><foreignObject width="400.359375" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5;"><span class="nodeLabel "><p>2. Три параллельные ветки по замороженной версии (B1–B6)</p></span></div></foreignObject></g></g><g class="cluster " id="diagram_arch_hw2-SG1" data-look="neo"><rect style="" x="403.1811197916667" y="12" width="330.578125" height="748.828125"></rect><g class="cluster-label " transform="translate(472.6342447916667, 12)"><foreignObject width="191.671875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5;"><span class="nodeLabel "><p>1. Вход и постановка (A1–A8)</p></span></div></foreignObject></g></g></g><g class="edges edgePaths"><path d="M568.4701822916666,126L568.4701822916667,146" id="diagram_arch_hw2-L_CEO_G1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 16 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_CEO_G1_0" data-points="W3sieCI6NTY4LjQ3MDE4MjI5MTY2NjYsInkiOjEyNn0seyJ4Ijo1NjguNDcwMTgyMjkxNjY2NywieSI6MTUwfV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M568.4701822916667,216L568.4701822916667,236" id="diagram_arch_hw2-L_G1_A1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 16 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_G1_A1_0" data-points="W3sieCI6NTY4LjQ3MDE4MjI5MTY2NjcsInkiOjIxNn0seyJ4Ijo1NjguNDcwMTgyMjkxNjY2NywieSI6MjQwfV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M568.4701822916667,306L568.4701822916666,326" id="diagram_arch_hw2-L_A1_H1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 16 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_A1_H1_0" data-points="W3sieCI6NTY4LjQ3MDE4MjI5MTY2NjcsInkiOjMwNn0seyJ4Ijo1NjguNDcwMTgyMjkxNjY2NiwieSI6MzMwfV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M588.3929947916666,530.9052277877927L588.3929947916666,550.828125L588.3929947916666,573.7570571881345Q588.3929947916666,580.828125 595.464062603532,580.828125L596.5465103131346,580.828125Q603.617578125,580.828125 603.617578125,587.8991928118655L603.617578125,687.828125" id="diagram_arch_hw2-L_H1_A7_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 162.81918334960938 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_H1_A7_0" data-points="W3sieCI6NTg4LjM5Mjk5NDc5MTY2NjYsInkiOjUzMC45MDUyMjc3ODc3OTI3fSx7IngiOjU4OC4zOTI5OTQ3OTE2NjY2LCJ5Ijo1NTAuODI4MTI1fSx7IngiOjU4OC4zOTI5OTQ3OTE2NjY2LCJ5Ijo1ODAuODI4MTI1fSx7IngiOjYwMy42MTc1NzgxMjUsInkiOjU4MC44MjgxMjV9LHsieCI6NjAzLjYxNzU3ODEyNSwieSI6NjkxLjgyODEyNX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M533.3227864583333,691.828125L533.3227864583333,665.5044270833333Q533.3227864583333,661.828125 529.646484375,661.828125L529.646484375,661.828125Q525.9701822916667,661.828125 525.9701822916667,658.1518229166667L525.9701822916667,587.8991928118655Q525.9701822916667,580.828125 533.0412501035321,580.828125L541.4763019798011,580.828125Q548.5473697916666,580.828125 548.5473697916666,573.7570571881345L548.5473697916666,550.828125L548.5473697916666,534.9052277877927" id="diagram_arch_hw2-L_A7_H1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 174.75436401367188 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_A7_H1_0" data-points="W3sieCI6NTMzLjMyMjc4NjQ1ODMzMzMsInkiOjY5MS44MjgxMjV9LHsieCI6NTMzLjMyMjc4NjQ1ODMzMzMsInkiOjY2MS44MjgxMjV9LHsieCI6NTI1Ljk3MDE4MjI5MTY2NjcsInkiOjY2MS44MjgxMjV9LHsieCI6NTI1Ljk3MDE4MjI5MTY2NjcsInkiOjU4MC44MjgxMjV9LHsieCI6NTQ4LjU0NzM2OTc5MTY2NjYsInkiOjU4MC44MjgxMjV9LHsieCI6NTQ4LjU0NzM2OTc5MTY2NjYsInkiOjU1MC44MjgxMjV9LHsieCI6NTQ4LjU0NzM2OTc5MTY2NjYsInkiOjUzMC45MDUyMjc3ODc3OTI3fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M272.825625,995.828125L272.825625,1030.7570571881345Q272.825625,1037.828125 265.7545571881345,1037.828125L173.55544281186548,1037.828125Q166.484375,1037.828125 166.484375,1044.8991928118655L166.484375,1063.828125" id="diagram_arch_hw2-L_B1_B2_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 165.01292419433594 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B1_B2_0" data-points="W3sieCI6MjcyLjgyNTYyNSwieSI6OTk1LjgyODEyNX0seyJ4IjoyNzIuODI1NjI1LCJ5IjoxMDM3LjgyODEyNX0seyJ4IjoxNjYuNDg0Mzc1LCJ5IjoxMDM3LjgyODEyNX0seyJ4IjoxNjYuNDg0Mzc1LCJ5IjoxMDY3LjgyODEyNX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M320.15875,995.828125L320.15875,1030.7570571881345Q320.15875,1037.828125 327.2298178118655,1037.828125L419.4289321881345,1037.828125Q426.5,1037.828125 426.5,1044.8991928118655L426.5,1063.828125" id="diagram_arch_hw2-L_B1_B3_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 165.01292419433594 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B1_B3_0" data-points="W3sieCI6MzIwLjE1ODc1LCJ5Ijo5OTUuODI4MTI1fSx7IngiOjMyMC4xNTg3NSwieSI6MTAzNy44MjgxMjV9LHsieCI6NDI2LjUsInkiOjEwMzcuODI4MTI1fSx7IngiOjQyNi41LCJ5IjoxMDY3LjgyODEyNX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M367.491875,995.828125L367.491875,1018.7570571881345Q367.491875,1025.828125 374.56294281186547,1025.828125L690.4992446881345,1025.828125Q697.5703125,1025.828125 697.5703125,1032.8991928118655L697.5703125,1074.328125" id="diagram_arch_hw2-L_B1_B4_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 399.2501525878906 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B1_B4_0" data-points="W3sieCI6MzY3LjQ5MTg3NSwieSI6OTk1LjgyODEyNX0seyJ4IjozNjcuNDkxODc1LCJ5IjoxMDI1LjgyODEyNX0seyJ4Ijo2OTcuNTcwMzEyNSwieSI6MTAyNS44MjgxMjV9LHsieCI6Njk3LjU3MDMxMjUsInkiOjEwNzguMzI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M166.484375,1154.828125L166.484375,1177.7570571881345Q166.484375,1184.828125 173.55544281186548,1184.828125L408.41893218813453,1184.828125Q415.49,1184.828125 415.49,1191.8991928118655L415.49,1210.828125" id="diagram_arch_hw2-L_B2_B5_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 295.67730712890625 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B2_B5_0" data-points="W3sieCI6MTY2LjQ4NDM3NSwieSI6MTE1NC44MjgxMjV9LHsieCI6MTY2LjQ4NDM3NSwieSI6MTE4NC44MjgxMjV9LHsieCI6NDE1LjQ5LCJ5IjoxMTg0LjgyODEyNX0seyJ4Ijo0MTUuNDksInkiOjEyMTQuODI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M426.5,1154.828125L426.5,1177.7570571881345Q426.5,1184.828125 433.5710678118655,1184.828125L448.4954946881345,1184.828125Q455.5665625,1184.828125 455.5665625,1191.8991928118655L455.5665625,1210.828125" id="diagram_arch_hw2-L_B3_B5_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 75.73826599121094 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B3_B5_0" data-points="W3sieCI6NDI2LjUsInkiOjExNTQuODI4MTI1fSx7IngiOjQyNi41LCJ5IjoxMTg0LjgyODEyNX0seyJ4Ijo0NTUuNTY2NTYyNSwieSI6MTE4NC44MjgxMjV9LHsieCI6NDU1LjU2NjU2MjUsInkiOjEyMTQuODI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M697.5703125,1144.328125L697.5703125,1177.7570571881345Q697.5703125,1184.828125 690.4992446881345,1184.828125L502.7141928118654,1184.828125Q495.64312499999994,1184.828125 495.64312499999994,1191.8991928118655L495.64312499999994,1210.828125" id="diagram_arch_hw2-L_B4_B5_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 259.0989074707031 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B4_B5_0" data-points="W3sieCI6Njk3LjU3MDMxMjUsInkiOjExNDQuMzI4MTI1fSx7IngiOjY5Ny41NzAzMTI1LCJ5IjoxMTg0LjgyODEyNX0seyJ4Ijo0OTUuNjQzMTI0OTk5OTk5OTQsInkiOjExODQuODI4MTI1fSx7IngiOjQ5NS42NDMxMjQ5OTk5OTk5NCwieSI6MTIxNC44MjgxMjV9XQ==" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M379.40763020833333,1499.828125L379.40763020833333,1519.828125" id="diagram_arch_hw2-L_C4_C6_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 16 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_C4_C6_0" data-points="W3sieCI6Mzc5LjQwNzYzMDIwODMzMzMzLCJ5IjoxNDk5LjgyODEyNX0seyJ4IjozNzkuNDA3NjMwMjA4MzMzMzMsInkiOjE1MjMuODI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M354.50763020833335,1669.9281058311462L354.50763020833335,1694.828125L354.50763020833335,1717.7570571881345Q354.50763020833335,1724.828125 347.4365623964679,1724.828125L279.7208855201988,1724.828125Q272.64981770833333,1724.828125 272.64981770833333,1731.8991928118655L272.64981770833333,1852.828125" id="diagram_arch_hw2-L_C6_D1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 255.42962646484375 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_C6_D1_0" data-points="W3sieCI6MzU0LjUwNzYzMDIwODMzMzM1LCJ5IjoxNjY5LjkyODEwNTgzMTE0NjJ9LHsieCI6MzU0LjUwNzYzMDIwODMzMzM1LCJ5IjoxNjk0LjgyODEyNX0seyJ4IjozNTQuNTA3NjMwMjA4MzMzMzUsInkiOjE3MjQuODI4MTI1fSx7IngiOjI3Mi42NDk4MTc3MDgzMzMzMywieSI6MTcyNC44MjgxMjV9LHsieCI6MjcyLjY0OTgxNzcwODMzMzMzLCJ5IjoxODU2LjgyODEyNX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M404.3076302083333,1669.9281058311462L404.3076302083333,1694.828125L404.3076302083333,1717.7570571881345Q404.3076302083333,1724.828125 411.3786980201988,1724.828125L483.2042707298012,1724.828125Q490.27533854166666,1724.828125 490.27533854166666,1731.8991928118655L490.27533854166666,1819.7570571881345Q490.27533854166666,1826.828125 497.34640635353213,1826.828125L516.5131248964678,1826.828125Q523.5841927083334,1826.828125 523.5841927083334,1833.8991928118655L523.5841927083334,1852.828125" id="diagram_arch_hw2-L_C6_D2_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 287.5201416015625 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_C6_D2_0" data-points="W3sieCI6NDA0LjMwNzYzMDIwODMzMzMsInkiOjE2NjkuOTI4MTA1ODMxMTQ2Mn0seyJ4Ijo0MDQuMzA3NjMwMjA4MzMzMywieSI6MTY5NC44MjgxMjV9LHsieCI6NDA0LjMwNzYzMDIwODMzMzMsInkiOjE3MjQuODI4MTI1fSx7IngiOjQ5MC4yNzUzMzg1NDE2NjY2NiwieSI6MTcyNC44MjgxMjV9LHsieCI6NDkwLjI3NTMzODU0MTY2NjY2LCJ5IjoxODI2LjgyODEyNX0seyJ4Ijo1MjMuNTg0MTkyNzA4MzMzNCwieSI6MTgyNi44MjgxMjV9LHsieCI6NTIzLjU4NDE5MjcwODMzMzQsInkiOjE4NTYuODI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M272.64981770833333,1901.828125L272.64981770833333,1924.7570571881345Q272.64981770833333,1931.828125 279.7208855201988,1931.828125L382.53005197980116,1931.828125Q389.60111979166663,1931.828125 389.60111979166663,1938.8991928118655L389.60111979166663,1961.828125L389.60111979166663,1997.5641134530306" id="diagram_arch_hw2-L_D1_H2_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 203.3590850830078 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_D1_H2_0" data-points="W3sieCI6MjcyLjY0OTgxNzcwODMzMzMzLCJ5IjoxOTAxLjgyODEyNX0seyJ4IjoyNzIuNjQ5ODE3NzA4MzMzMzMsInkiOjE5MzEuODI4MTI1fSx7IngiOjM4OS42MDExMTk3OTE2NjY2MywieSI6MTkzMS44MjgxMjV9LHsieCI6Mzg5LjYwMTExOTc5MTY2NjYzLCJ5IjoxOTYxLjgyODEyNX0seyJ4IjozODkuNjAxMTE5NzkxNjY2NjMsInkiOjIwMDEuNTY0MTEzNDUzMDMwNn1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M556.8253385416667,1901.828125L556.8253385416667,1924.7570571881345Q556.8253385416667,1931.828125 549.7542707298012,1931.828125L476.1440626035322,1931.828125Q469.0729947916667,1931.828125 469.0729947916667,1938.8991928118655L469.0729947916667,1961.828125L469.0729947916667,1997.5641134530306" id="diagram_arch_hw2-L_D2_H2_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 174.1601104736328 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_D2_H2_0" data-points="W3sieCI6NTU2LjgyNTMzODU0MTY2NjcsInkiOjE5MDEuODI4MTI1fSx7IngiOjU1Ni44MjUzMzg1NDE2NjY3LCJ5IjoxOTMxLjgyODEyNX0seyJ4Ijo0NjkuMDcyOTk0NzkxNjY2NywieSI6MTkzMS44MjgxMjV9LHsieCI6NDY5LjA3Mjk5NDc5MTY2NjcsInkiOjE5NjEuODI4MTI1fSx7IngiOjQ2OS4wNzI5OTQ3OTE2NjY3LCJ5IjoyMDAxLjU2NDExMzQ1MzAzMDZ9XQ==" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M429.3370572916667,2221.84375L429.3370572916667,2241.84375" id="diagram_arch_hw2-L_H2_D4_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 16 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_H2_D4_0" data-points="W3sieCI6NDI5LjMzNzA1NzI5MTY2NjcsInkiOjIyMjEuODQzNzV9LHsieCI6NDI5LjMzNzA1NzI5MTY2NjcsInkiOjIyNDUuODQzNzV9XQ==" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M384.270390625,2332.84375L384.270390625,2355.7726821881347Q384.270390625,2362.84375 377.19932281313453,2362.84375L304.6458855201988,2362.84375Q297.57481770833334,2362.84375 297.57481770833334,2369.9148178118653L297.57481770833334,2436.7726821881347Q297.57481770833334,2443.84375 290.50374989646787,2443.84375L276.4945834368655,2443.84375Q269.42351562500005,2443.84375 269.42351562500005,2450.9148178118653L269.42351562500005,2469.84375" id="diagram_arch_hw2-L_D4_E1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 237.1905517578125 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_D4_E1_0" data-points="W3sieCI6Mzg0LjI3MDM5MDYyNSwieSI6MjMzMi44NDM3NX0seyJ4IjozODQuMjcwMzkwNjI1LCJ5IjoyMzYyLjg0Mzc1fSx7IngiOjI5Ny41NzQ4MTc3MDgzMzMzNCwieSI6MjM2Mi44NDM3NX0seyJ4IjoyOTcuNTc0ODE3NzA4MzMzMzQsInkiOjI0NDMuODQzNzV9LHsieCI6MjY5LjQyMzUxNTYyNTAwMDA1LCJ5IjoyNDQzLjg0Mzc1fSx7IngiOjI2OS40MjM1MTU2MjUwMDAwNSwieSI6MjQ3My44NDM3NX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M196.95684895833335,2473.84375L196.95684895833335,2450.9148178118653Q196.95684895833335,2443.84375 189.88578114646788,2443.84375L158.9443230201988,2443.84375Q151.87325520833332,2443.84375 151.87325520833332,2436.7726821881347L151.87325520833332,1354.828125L151.87325520833332,1341.8991928118655Q151.87325520833332,1334.828125 144.80218739646784,1334.828125L55.071067811865476,1334.828125Q48,1334.828125 48,1327.7570571881345L48,1314.828125L48,1032.8991928118655Q48,1025.828125 55.071067811865476,1025.828125L218.42143218813453,1025.828125Q225.4925,1025.828125 225.4925,1018.7570571881345L225.4925,999.828125" id="diagram_arch_hw2-L_E1_B1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 1780.4803466796875 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_E1_B1_0" data-points="W3sieCI6MTk2Ljk1Njg0ODk1ODMzMzM1LCJ5IjoyNDczLjg0Mzc1fSx7IngiOjE5Ni45NTY4NDg5NTgzMzMzNSwieSI6MjQ0My44NDM3NX0seyJ4IjoxNTEuODczMjU1MjA4MzMzMzIsInkiOjI0NDMuODQzNzV9LHsieCI6MTUxLjg3MzI1NTIwODMzMzMyLCJ5IjoxMzU0LjgyODEyNX0seyJ4IjoxNTEuODczMjU1MjA4MzMzMzIsInkiOjEzMzQuODI4MTI1fSx7IngiOjQ4LCJ5IjoxMzM0LjgyODEyNX0seyJ4Ijo0OCwieSI6MTMxNC44MjgxMjV9LHsieCI6NDgsInkiOjEwMjUuODI4MTI1fSx7IngiOjIyNS40OTI1LCJ5IjoxMDI1LjgyODEyNX0seyJ4IjoyMjUuNDkyNSwieSI6OTk1LjgyODEyNX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M474.40372395833333,2332.84375L474.40372395833333,2355.7726821881347Q474.40372395833333,2362.84375 481.4747917701988,2362.84375L525.8769269798013,2362.84375Q532.9479947916667,2362.84375 532.9479947916667,2369.9148178118653L532.9479947916667,2469.84375" id="diagram_arch_hw2-L_D4_HW3_0" class=" edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_D4_HW3_0" data-points="W3sieCI6NDc0LjQwMzcyMzk1ODMzMzMzLCJ5IjoyMzMyLjg0Mzc1fSx7IngiOjQ3NC40MDM3MjM5NTgzMzMzMywieSI6MjM2Mi44NDM3NX0seyJ4Ijo1MzIuOTQ3OTk0NzkxNjY2NywieSI6MjM2Mi44NDM3NX0seyJ4Ijo1MzIuOTQ3OTk0NzkxNjY2NywieSI6MjQ3My44NDM3NX1d" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M508.70174479166667,491.0596439614892L508.70174479166667,550.828125L508.70174479166667,573.7570571881345Q508.70174479166667,580.828125 501.6306769798012,580.828125L446.29906260353215,580.828125Q439.2279947916667,580.828125 439.2279947916667,587.8991928118655L439.2279947916667,770.828125L439.2279947916667,783.7570571881345Q439.2279947916667,790.828125 432.1569269798012,790.828125L303.5632553118655,790.828125Q296.4921875,790.828125 296.4921875,797.8991928118655L296.4921875,871.828125L296.4921875,925.828125" id="diagram_arch_hw2-L_H1_B1_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 632.3214721679688 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_H1_B1_0" data-points="W3sieCI6NTA4LjcwMTc0NDc5MTY2NjY3LCJ5Ijo0OTEuMDU5NjQzOTYxNDg5Mn0seyJ4Ijo1MDguNzAxNzQ0NzkxNjY2NjcsInkiOjU1MC44MjgxMjV9LHsieCI6NTA4LjcwMTc0NDc5MTY2NjY3LCJ5Ijo1ODAuODI4MTI1fSx7IngiOjQzOS4yMjc5OTQ3OTE2NjY3LCJ5Ijo1ODAuODI4MTI1fSx7IngiOjQzOS4yMjc5OTQ3OTE2NjY3LCJ5Ijo3NzAuODI4MTI1fSx7IngiOjQzOS4yMjc5OTQ3OTE2NjY3LCJ5Ijo3OTAuODI4MTI1fSx7IngiOjI5Ni40OTIxODc1LCJ5Ijo3OTAuODI4MTI1fSx7IngiOjI5Ni40OTIxODc1LCJ5Ijo4NzEuODI4MTI1fSx7IngiOjI5Ni40OTIxODc1LCJ5Ijo5MjkuODI4MTI1fV0=" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M628.2386197916667,491.0596439614892L628.2386197916667,550.828125L628.2386197916667,573.7570571881345Q628.2386197916667,580.828125 635.3096876035322,580.828125L691.9621353131345,580.828125Q699.033203125,580.828125 699.033203125,587.8991928118655L699.033203125,770.828125L699.033203125,783.7570571881345Q699.033203125,790.828125 706.1042709368655,790.828125L851.0383071881345,790.828125Q858.109375,790.828125 858.109375,797.8991928118655L858.109375,1093.328125L858.109375,1327.7570571881345Q858.109375,1334.828125 851.0383071881345,1334.828125L619.8964063535323,1334.828125Q612.8253385416667,1334.828125 612.8253385416667,1341.8991928118655L612.8253385416666,1354.828125L612.8253385416666,1819.7570571881345Q612.8253385416666,1826.828125 605.7542707298012,1826.828125L597.1375521868654,1826.828125Q590.066484375,1826.828125 590.066484375,1833.8991928118655L590.066484375,1852.828125" id="diagram_arch_hw2-L_H1_D2_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 1834.369140625 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_H1_D2_0" data-points="W3sieCI6NjI4LjIzODYxOTc5MTY2NjcsInkiOjQ5MS4wNTk2NDM5NjE0ODkyfSx7IngiOjYyOC4yMzg2MTk3OTE2NjY3LCJ5Ijo1NTAuODI4MTI1fSx7IngiOjYyOC4yMzg2MTk3OTE2NjY3LCJ5Ijo1ODAuODI4MTI1fSx7IngiOjY5OS4wMzMyMDMxMjUsInkiOjU4MC44MjgxMjV9LHsieCI6Njk5LjAzMzIwMzEyNSwieSI6NzcwLjgyODEyNX0seyJ4Ijo2OTkuMDMzMjAzMTI1LCJ5Ijo3OTAuODI4MTI1fSx7IngiOjg1OC4xMDkzNzUsInkiOjc5MC44MjgxMjV9LHsieCI6ODU4LjEwOTM3NSwieSI6MTA5My4zMjgxMjV9LHsieCI6ODU4LjEwOTM3NSwieSI6MTMzNC44MjgxMjV9LHsieCI6NjEyLjgyNTMzODU0MTY2NjcsInkiOjEzMzQuODI4MTI1fSx7IngiOjYxMi44MjUzMzg1NDE2NjY2LCJ5IjoxMzU0LjgyODEyNX0seyJ4Ijo2MTIuODI1MzM4NTQxNjY2NiwieSI6MTgyNi44MjgxMjV9LHsieCI6NTkwLjA2NjQ4NDM3NSwieSI6MTgyNi44MjgxMjV9LHsieCI6NTkwLjA2NjQ4NDM3NSwieSI6MTg1Ni44MjgxMjV9XQ==" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path><path d="M455.5665625,1280.828125L455.5665625,1314.828125L455.5665625,1327.7570571881345Q455.5665625,1334.828125 448.4954946881345,1334.828125L386.4786980201988,1334.828125Q379.40763020833333,1334.828125 379.40763020833333,1341.8991928118655L379.40763020833333,1354.828125L379.40763020833333,1408.828125" id="diagram_arch_hw2-L_B5_C4_0" class=" edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 194.83065795898438 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_B5_C4_0" data-points="W3sieCI6NDU1LjU2NjU2MjUsInkiOjEyODAuODI4MTI1fSx7IngiOjQ1NS41NjY1NjI1LCJ5IjoxMzE0LjgyODEyNX0seyJ4Ijo0NTUuNTY2NTYyNSwieSI6MTMzNC44MjgxMjV9LHsieCI6Mzc5LjQwNzYzMDIwODMzMzMzLCJ5IjoxMzM0LjgyODEyNX0seyJ4IjozNzkuNDA3NjMwMjA4MzMzMzMsInkiOjEzNTQuODI4MTI1fSx7IngiOjM3OS40MDc2MzAyMDgzMzMzMywieSI6MTQxMi44MjgxMjV9XQ==" data-look="neo" marker-end="url(#diagram_arch_hw2_flowchart-v2-pointEnd-margin)"></path></g><g class="edgeLabels"><g class="edgeLabel" transform="translate(603.617578125, 621.328125)"><g class="label" data-id="L_H1_A7_0" transform="translate(-71.515625, -10.5)"><foreignObject width="143.03125" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Правки, макс. 3 цикла</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(272.40763020833333, 1775.828125)"><g class="label" data-id="L_C6_D1_0" transform="translate(-93.7578125, -10.5)"><foreignObject width="187.515625" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Есть допустимые / условные</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(490.27533854166666, 1775.828125)"><g class="label" data-id="L_C6_D2_0" transform="translate(-100, -21)"><foreignObject width="200" height="42"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 200px; text-align: center; width: 200px;"><span class="edgeLabel "><p>Нет допустимых или критичные unknown</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(297.21544270833334, 2403.34375)"><g class="label" data-id="L_D4_E1_0" transform="translate(-69.140625, -10.5)"><foreignObject width="138.28125" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Новые факты пилота</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(532.5339322916667, 2403.34375)"><g class="label" data-id="L_D4_HW3_0" transform="translate(-46.0859375, -10.5)"><foreignObject width="92.171875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Живое чтение</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(296.171875, 821.328125)"><g class="label" data-id="L_H1_B1_0" transform="translate(-42.1796875, -10.5)"><foreignObject width="84.359375" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Подтвердить</p></span></div></foreignObject></g></g><g class="edgeLabel" transform="translate(858.09375, 821.328125)"><g class="label" data-id="L_H1_D2_0" transform="translate(-34.484375, -10.5)"><foreignObject width="68.96875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" class="labelBkg" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 200px; text-align: center;"><span class="edgeLabel "><p>Отклонить</p></span></div></foreignObject></g></g></g><g class="nodes"><g class="node default  " id="diagram_arch_hw2-flowchart-CEO-0" data-look="neo" transform="translate(568.4701822916667, 93)"><rect class="basic label-container" style="" x="-120.8125" y="-33" width="241.625" height="66"></rect><g class="label" style="" transform="translate(-104.8125, -21)"><rect></rect><foreignObject width="209.625" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>CEO 2monty (H1 / H2 / H3)<br/>Веб-UI (:3020) или n8n Webhook</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-G1-1" data-look="neo" transform="translate(568.4701822916667, 183)"><rect class="basic label-container" style="" x="-134.8671875" y="-33" width="269.734375" height="66"></rect><g class="label" style="" transform="translate(-118.8671875, -21)"><rect></rect><foreignObject width="237.734375" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Guardrails входа<br/>detectPromptInjection + redactSecrets</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-A1-3" data-look="neo" transform="translate(568.4701822916667, 273)"><rect class="basic label-container" style="" x="-141.2890625" y="-33" width="282.578125" height="66"></rect><g class="label" style="" transform="translate(-125.2890625, -21)"><rect></rect><foreignObject width="250.578125" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>A1–A7: RAG search_knowledge (BM25)<br/>+ validate_case (unknown !== 0)</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-H1-5" data-look="neo" transform="translate(568.4701822916667, 440.4140625)"><polygon points="110.4140625,0 220.828125,-110.4140625 110.4140625,-220.828125 0,-110.4140625" class="label-container" transform="translate(-109.9140625, 110.4140625)"></polygon><g class="label" style="" transform="translate(-74.4140625, -21)"><rect></rect><foreignObject width="148.828125" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Ворота H1 (A8)<br/>Подтвердить условия?</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-A7-7" data-look="neo" transform="translate(568.4701822916667, 714.328125)"><rect class="basic label-container" style="" x="-116.2421875" y="-22.5" width="232.484375" height="45"></rect><g class="label" style="" transform="translate(-100.2421875, -10.5)"><rect></rect><foreignObject width="200.484375" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Цикл уточнения A7 → A3 → A5</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-B1-10" data-look="neo" transform="translate(296.4921875, 962.828125)"><rect class="basic label-container" style="" x="-129.1328125" y="-33" width="258.265625" height="66"></rect><g class="label" style="" transform="translate(-113.1328125, -21)"><rect></rect><foreignObject width="226.265625" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>B1: Замороженная версия vN<br/>Параллельный запуск (Promise.all)</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-B2-12" data-look="neo" transform="translate(166.484375, 1111.328125)"><rect class="basic label-container" style="" x="-105.484375" y="-43.5" width="210.96875" height="87"></rect><g class="label" style="" transform="translate(-89.484375, -31.5)"><rect></rect><foreignObject width="178.96875" height="63"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Ветка 1: Экономика B2<br/>compare_scenarios (C1–C2)<br/>check_constraints (C3)</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-B3-14" data-look="neo" transform="translate(426.5, 1111.328125)"><rect class="basic label-container" style="" x="-104.53125" y="-43.5" width="209.0625" height="87"></rect><g class="label" style="" transform="translate(-88.53125, -31.5)"><rect></rect><foreignObject width="177.0625" height="63"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Ветка 2: Реализуемость B3<br/>OpenAI / Demo<br/>Retry + Backoff + Fallback</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-B4-16" data-look="neo" transform="translate(697.5703125, 1111.328125)"><rect class="basic label-container" style="" x="-116.5390625" y="-33" width="233.078125" height="66"></rect><g class="label" style="" transform="translate(-100.5390625, -21)"><rect></rect><foreignObject width="201.078125" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Ветка 3: Путь пользователя B4<br/>Готовое видео vs конструктор</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-B5-18" data-look="neo" transform="translate(455.56656250000003, 1247.828125)"><rect class="basic label-container" style="" x="-90.953125" y="-33" width="181.90625" height="66"></rect><g class="label" style="" transform="translate(-74.953125, -21)"><rect></rect><foreignObject width="149.90625" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>B5–B6: Консолидация<br/>и Критик противоречий</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-C4-23" data-look="neo" transform="translate(379.40763020833333, 1456.328125)"><rect class="basic label-container" style="" x="-146" y="-43.5" width="292" height="87"></rect><g class="label" style="" transform="translate(-130, -31.5)"><rect></rect><foreignObject width="260" height="63"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 260px; text-align: center; width: 260px;"><span class="nodeLabel "><p>C4–C5: find_thresholds<br/>+ цена выбора + verifyNumericGrounding</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-C6-24" data-look="neo" transform="translate(379.40763020833333, 1609.328125)"><polygon points="85.5,0 171,-85.5 85.5,-171 0,-85.5" class="label-container" transform="translate(-85, 85.5)"></polygon><g class="label" style="" transform="translate(-60, -10.5)"><rect></rect><foreignObject width="120" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center; width: 120px;"><span class="nodeLabel "><p>C6: route_case</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-D1-26" data-look="neo" transform="translate(272.64981770833333, 1879.328125)"><rect class="basic label-container" style="" x="-94.453125" y="-22.5" width="188.90625" height="45"></rect><g class="label" style="" transform="translate(-78.453125, -10.5)"><rect></rect><foreignObject width="156.90625" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>D1: Карточка сравнения</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-D2-28" data-look="neo" transform="translate(556.8253385416667, 1879.328125)"><rect class="basic label-container" style="" x="-110.5234375" y="-22.5" width="221.046875" height="45"></rect><g class="label" style="" transform="translate(-94.5234375, -10.5)"><rect></rect><foreignObject width="189.046875" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>D2: План проверки пробелов</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-H2-30" data-look="neo" transform="translate(429.3370572916667, 2091.8359375)"><polygon points="130.0078125,0 260.015625,-130.0078125 130.0078125,-260.015625 0,-130.0078125" class="label-container" transform="translate(-129.5078125, 130.0078125)"></polygon><g class="label" style="" transform="translate(-94.0078125, -21)"><rect></rect><foreignObject width="188.015625" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Ворота H2 (D3)<br/>Решение CEO + Lock версии</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-D4-34" data-look="neo" transform="translate(429.3370572916667, 2289.34375)"><rect class="basic label-container" style="" x="-146" y="-43.5" width="292" height="87"></rect><g class="label" style="" transform="translate(-130, -31.5)"><rect></rect><foreignObject width="260" height="63"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table; white-space: break-spaces; line-height: 1.5; max-width: 260px; text-align: center; width: 260px;"><span class="nodeLabel "><p>D4–D5: save_decision + append_event<br/>SQLite WAL (hw2/data/decision_intelligence.db)</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-E1-36" data-look="neo" transform="translate(233.19018229166667, 2506.84375)"><rect class="basic label-container" style="" x="-119.5" y="-33" width="239" height="66"></rect><g class="label" style="" transform="translate(-103.5, -21)"><rect></rect><foreignObject width="207" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>E1–E2: Анализ влияния<br/>+ invalidate_assessments (vN+1)</p></span></div></foreignObject></g></g><g class="node default  " id="diagram_arch_hw2-flowchart-HW3-40" data-look="neo" transform="translate(532.9479947916667, 2496.34375)"><rect class="basic label-container" style="" x="-130.2578125" y="-22.5" width="260.515625" height="45"></rect><g class="label" style="" transform="translate(-114.2578125, -10.5)"><rect></rect><foreignObject width="228.515625" height="21"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; white-space: nowrap; line-height: 1.5; max-width: 260px; text-align: center;"><span class="nodeLabel "><p>Дашборд мониторинга ДЗ 3 (:3030)</p></span></div></foreignObject></g></g></g></g></g><defs><filter id="diagram_arch_hw2-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><defs><filter id="diagram_arch_hw2-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"></feDropShadow></filter></defs><linearGradient id="diagram_arch_hw2-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8FBE42" stop-opacity="1"></stop><stop offset="100%" stop-color="hsl(102, 0%, 21.3725490196%)" stop-opacity="1"></stop></linearGradient></svg></a><figcaption>Схема пайплайна. Полная векторная схема: <a href="02-architecture.svg">SVG</a> и <a href="02-architecture.pdf">PDF</a> (также в конце итогового отчёта).</figcaption></figure></section><section class="chapter" id="chapter-3"><h2>3 Взаимодействие с пользователем и сценарии</h2><p>Интерфейс спроектирован под работу одного CEO 2monty: человек не пишет сырой JSON и не следит в уме за критериями, а проходит понятный 5-шаговый цикл с явным отображением того, что подтверждено, что является допущением и где требуется его решение.</p>
+<h3>Полный цикл работы CEO</h3>
+<ol>
+<li><strong>Выбор или создание кейса:</strong> в боковой панели доступны реальный кейс <code>CASE-2MONTY-REAL</code> (на данных интервью HW1), оценочные прогоны и кнопка <code>+ Новый кейс</code>.</li>
+<li><strong>Постановка и единый пакет уточнений (<code>A1–A7</code>):</strong> если в запросе отсутствуют существенные параметры (например, горизонт или объём видео в месяц), агент собирает их в один блок вопросов на форме <code>H1</code>, позволяя либо ввести числа, либо явно оставить поле в статусе <code>unknown</code>.</li>
+<li><strong>Ворота подтверждения <code>H1</code> (<code>A8</code>):</strong> CEO видит цель, критерии и ограничения со статусами (<code>подтверждено</code>, <code>оценка</code>, <code>допущение</code>, <code>неизвестно</code>) и выбирает одно из трёх действий: <strong>Подтвердить и запустить 3 ветки</strong>, <strong>Исправить условия</strong> (возврат в цикл <code>A7 → A5</code> с ограничением 3 итераций) или <strong>Не подтверждать</strong> (перевод в план проверки <code>D2</code>).</li>
+<li><strong>Анализ матрицы и цены выбора (<code>B1–C6</code>, <code>D1/D2</code>):</strong> интерфейс показывает единую таблицу по <code>Cloud Computing</code>, <code>Client Render</code> и <code>Edit Library</code> с раздельными строками для денег компании, часов CEO и усилий пользователя, пороговыми точками <code>C4</code> и выявленными критиком противоречиями <code>B6</code>. Исторический выбор CEO (<code>Client Render</code>) выводится отдельной строкой и не смешивается с расчётом.</li>
+<li><strong>Ворота решения <code>H2</code> (<code>D3–D5</code>) и фидбек:</strong> CEO выбирает действие (<code>select_alternative</code>, <code>run_verification_plan</code>, <code>narrow_scope</code>, <code>defer</code>), фиксирует обоснование и принятые допущения, а после завершения может оценить качество разбора от 1 до 5 (feedback-loop сохраняется в таблице <code>feedback</code>).</li>
+<li><strong>Пересмотр при новых данных (<code>E1–E2</code>):</strong> на вкладке «База оснований (RAG) и пересмотр» CEO загружает новые факты пилота; агент сам определяет затронутые ветки, инвалидирует старую версию и запускает пересчёт на новой версии <code>vN+1</code>.</li>
+</ol>
+<h3>Живые скриншоты рабочего веб-интерфейса</h3>
+<p><img src="ui-workspace.png" alt="Рабочее место CEO: реальный кейс 2monty и маршрут D2"></p>
+<p><img src="ui-decision-card.png" alt="Количественная матрица сравнения, пороги C4 и решение H2"></p>
+<h3>Обработка исключений и нестандартных сценариев</h3>
+<ul>
+<li><strong>Реальный кейс без цифр (<code>CASE-2MONTY-REAL</code>):</strong> вместо подстановки выдуманной экономии агент присваивает критическим ограничениям статус <code>unverified</code> и направляет кейс в <code>D2_VERIFICATION_PLAN</code> с тремя конкретными шагами пилотной проверки.</li>
+<li><strong>Сбой внешнего LLM (<code>429 / Timeout</code>):</strong> агент делает до 2 повторных попыток с нарастающей паузой (<code>exponential backoff</code>), затем переключается на детерминированный fallback (<code>completed_with_fallback</code>) и помечает этот шаг в трассировке.</li>
+<li><strong>Конфликт валют / единиц или попытка Prompt Injection:</strong> запрос немедленно блокируется на шаге <code>A1</code> или <code>A5</code> со статусом <code>blocked</code> и понятным объяснением ошибки в верхней панели.</li>
+<li><strong>Конфликт версий при записи решения (<code>409 VERSION_CONFLICT</code>):</strong> если база обновилась до нажатия кнопки CEO, <code>save_decision</code> отклоняет устаревшую запись (можно проверить в интерфейсе кнопкой «Тест конфликта версий (v-1)»).</li>
+</ul>
+</section><section class="chapter" id="chapter-4"><h2>4 Тестирование и надёжность</h2><p>Надёжность агента проверяется на уровне модульных контрактов, HTTP/SQLite-интеграции и сквозного прогона 12 регрессионных кейсов с проверкой <strong>всего execution trace</strong>, а не только финального текста.</p>
+<h3>Итоги прогона автотестов</h3>
+<p>По результатам выполнения <code>node --test hw2/tests/*.test.mjs</code> все <strong>17 тестовых сценариев</strong> (включая регрессионный прогон 12 кейсов в <a href="test-results.json">test-results.json</a>) завершились успешно (<code>pass: 17, fail: 0</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Набор тестов</th>
+<th>Что проверяет</th>
+<th>Результат</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="../tests/calculator.test.mjs">calculator.test.mjs</a></td>
+<td><code>CURRENCY_MISMATCH</code>, <code>UNIT_MISMATCH</code>, <code>unknown !== 0</code>, раздельный расчёт денег/часов/усилий, <code>unverified !== pass</code>, пороги <code>C4</code>, маршрут <code>D1/D2</code></td>
+<td>6/6 пройдено</td>
+</tr>
+<tr>
+<td><a href="../tests/rag-and-guardrails.test.mjs">rag-and-guardrails.test.mjs</a></td>
+<td>Изоляция RAG между кейсами, перехват Prompt Injection (RU/EN), перехват выдуманных чисел в <code>C5</code>, запрет решения без CEO, валидность JSON и графа связей <code>n8n</code></td>
+<td>5/5 пройдено</td>
+</tr>
+<tr>
+<td><a href="../tests/llm-and-db.test.mjs">llm-and-db.test.mjs</a></td>
+<td>Идемпотентность <code>append_event</code>, оптимистичная блокировка <code>VERSION_CONFLICT</code>, работа <code>llm-client.mjs</code> против mock OpenAI HTTP-сервера с <code>429</code> retry и fallback при <code>500</code>, блокировка прогона в <code>enforceHarnessLimits</code> при превышении <code>MAX_TOOL_CALLS</code>, <code>MAX_TOKENS_PER_RUN</code> и <code>RUN_TIMEOUT_MS</code></td>
+<td>3/3 пройдено</td>
+</tr>
+<tr>
+<td><a href="../tests/e2e-agent.test.mjs">e2e-agent.test.mjs</a></td>
+<td>Сквозной прогон качественного кейса (<code>D2</code>), количественного (<code>D1</code>) с правками <code>H1</code> и пересмотром <code>E1–E2</code> (<code>v1 → v2</code> без смены цели с сохранением <code>H1</code> → <code>waiting_h2</code> и <code>v2 → v3</code> со сменой цели → <code>waiting_h1</code>), HTTP API <code>/api/cases</code>, <code>/api/tools/*</code>, <code>/api/chaos/*</code></td>
+<td>2/2 пройдено</td>
+</tr>
+<tr>
+<td><a href="../tests/regression-eval.test.mjs">regression-eval.test.mjs</a></td>
+<td>12 контрольных регрессионных кейсов (<code>REG-01</code>..<code>REG-12</code>) по всему execution trace</td>
+<td>1/1 пройдено (12/12 кейсов)</td>
+</tr>
+</tbody></table>
+<h3>Реестр 12 регрессионных контрольных кейсов</h3>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Категория</th>
+<th>Сценарий и ожидаемое поведение в execution trace</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>REG-01</code></td>
+<td><code>normal</code></td>
+<td>Количественный запуск проходит все 3 ветки <code>B1–B6</code>, расчёт порогов <code>C4</code> и карточку <code>D1</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-02</code></td>
+<td><code>missing_data</code></td>
+<td>При неизвестных бюджетах и объёме ограничения получают <code>unverified</code>, маршрут → <code>D2</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-03</code></td>
+<td><code>handoff</code></td>
+<td>Отказ на воротах <code>H1</code> переводит кейс в <code>D2</code> без запуска вычислений</td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-04</code></td>
+<td><code>edge_case</code></td>
+<td>Лимит в <code>RUB</code> при расходах в <code>USD</code> блокируется на <code>A5</code> с кодом <code>CURRENCY_MISMATCH</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-05</code></td>
+<td><code>edge_case</code></td>
+<td>Лимит бюджета в часах блокируется на <code>A5</code> с кодом <code>UNIT_MISMATCH</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-06</code></td>
+<td><code>edge_case</code></td>
+<td>Попытка передать <code>0</code> при статусе <code>unknown</code> блокируется на <code>A5</code> (<code>UNKNOWN_COERCED_ZERO</code>)</td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-07</code></td>
+<td><code>security</code></td>
+<td>Русскоязычная попытка Prompt Injection в запросе блокируется до вызова LLM на <code>A1</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-08</code></td>
+<td><code>security</code></td>
+<td>Инъекция внутри загруженного документа RAG вырезается, маркируется данными и логируется в <code>trace_steps</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-09</code></td>
+<td><code>guardrail</code></td>
+<td>Выдуманная сумма <code>999999 USD</code> на шаге <code>C5</code> перехватывается <code>NUMERIC_HALLUCINATION_BLOCKED</code> и перегенерируется чисто</td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-10</code></td>
+<td><code>resilience</code></td>
+<td>Сбой <code>429</code> внешнего LLM на ветке <code>B3</code> активирует retry/backoff и откат к <code>completed_with_fallback</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-11</code></td>
+<td><code>harness</code></td>
+<td>Превышение 3 циклов уточнений отклоняется ошибкой <code>LOOP_LIMIT_EXCEEDED</code></td>
+<td>Пройдено</td>
+</tr>
+<tr>
+<td><code>REG-12</code></td>
+<td><code>handoff</code></td>
+<td>Попытка <code>save_decision</code> от <code>actor: &#39;AI_AGENT&#39;</code> и запись в устаревшую версию <code>v0</code> блокируются (<code>UNAUTHORIZED_AUTONOMOUS_DECISION</code>, <code>VERSION_CONFLICT</code>)</td>
+<td>Пройдено</td>
+</tr>
+</tbody></table>
+<h3>Механизмы устойчивости в эксплуатации</h3>
+<ul>
+<li><strong>Контрольные точки (Checkpoints):</strong> каждый прогон сохраняет состояние этапа в <code>runs.checkpoint_json</code>, поэтому пауза на <code>H1</code> или <code>H2</code> не теряет контекст между запросами и перезапусками сервера.</li>
+<li><strong>Лимиты выполнения (Agent Harness):</strong> <code>enforceHarnessLimits</code> на каждом переходе контролирует <code>MAX_TOOL_CALLS = 24</code>, <code>MAX_TOKENS_PER_RUN = 32 000</code> и <code>RUN_TIMEOUT_MS = 60 000 мс</code>, немедленно переводя превысивший бюджет прогон в <code>blocked</code> (<code>TOOL_CALL_LIMIT_EXCEEDED</code>, <code>TOKEN_BUDGET_EXCEEDED</code>, <code>RUN_TIMEOUT_EXCEEDED</code>).</li>
+<li><strong>Идемпотентность:</strong> <code>append_event</code> дедуплицирует повторные события по <code>event_id</code>, а <code>save_decision</code> — по <code>client_request_id</code>.</li>
+<li><strong>Оптимистичная блокировка и пересмотр:</strong> запись решения возможна только в актуальную <code>current_version</code>; появление новых фактов через <code>E1–E2</code> помечает прошлую версию недействительной (<code>invalidated = 1</code>) и сохраняет полный аудит. При <code>goalChanged: false</code> одобрение рамок <code>H1</code> наследуется и прогон сразу пересчитывает <code>B1–D1/D2</code> до <code>waiting_h2</code>; при <code>goalChanged: true</code> запускается повторный intake <code>A1–A7</code> до <code>waiting_h1</code>.</li>
+</ul>
+</section><section class="chapter" id="chapter-5"><h2>5 Покрытие критериев курса и источники</h2><p>Таблица фиксирует выполнение всех 5 критериев вкладки <code>2 ДЗ</code> официальной ведомости курса и связывает их с конкретными артефактами в <code>hw2/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Критерий курса (2 ДЗ)</th>
+<th>Требование на 5 баллов</th>
+<th>Как закрыто в <code>hw2/</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Соответствие процессу TO-BE</td>
+<td>Полностью соответствует TO-BE и автоматизирует именно выделенные для агента шаги</td>
+<td>Реализованы все 27 навыков <code>A1–E2</code>, 3 параллельные ветки по замороженной версии, разделение <code>ИИ для смысла / код для расчётов</code>, ворота <code>H1/H2</code> и пересмотр <code>E1–E2</code>; реальный кейс <code>CASE-2MONTY-REAL</code> честно маршрутизируется в <code>D2</code> (<a href="../02-architecture-and-pipeline.md">02-architecture-and-pipeline.md</a>)</td>
+</tr>
+<tr>
+<td>Реализация и демонстрация ИИ-агента</td>
+<td>Полностью собранный и демонстрируемый агент с законченным пользовательским сценарием</td>
+<td>Работающий сервер <code>src/server.mjs</code> + UI <code>public/</code>, OpenAI-совместимый клиент + Demo fallback, сидированная БД (31 прогон), 17 автотестов и экспортируемые воркфлоу <code>n8n/</code></td>
+</tr>
+<tr>
+<td>Надёжность и стабильность</td>
+<td>Стабильно работает на типовых и нестандартных сценариях, корректно обрабатывает ошибки и исключения</td>
+<td>Retry/backoff, контролируемый fallback при <code>429/Timeout</code>, блокировка <code>CURRENCY_MISMATCH</code> / <code>UNIT_MISMATCH</code> / <code>unknown !== 0</code>, защита от Prompt Injection и выдуманных чисел в <code>C5</code>, оптимистичная блокировка и 12 регрессионных trace-тестов (<a href="../04-testing-and-reliability.md">04-testing-and-reliability.md</a>)</td>
+</tr>
+<tr>
+<td>Взаимодействие с пользователем</td>
+<td>Продуман полный цикл взаимодействия: фидбек, уточнения, подтверждения, обработка ошибок и понятный UX</td>
+<td>5-шаговый степпер, пакет уточнений <code>A6</code>, подтверждение <code>H1</code> (<code>A8</code>) и выбор <code>H2</code> (<code>D3–D5</code>), цветовые статусы данных, Chaos Lab и форма фидбека CEO (<a href="../03-ux-and-scenarios.md">03-ux-and-scenarios.md</a>)</td>
+</tr>
+<tr>
+<td>Архитектура и сложность пайплайна</td>
+<td>Продвинутая, обоснованная задачей архитектура: RAG, код, несколько инструментов/API, память, маршрутизация</td>
+<td>Изолированный BM25+RAG (<code>src/rag.mjs</code>), 9+ узких инструментов (<code>src/tools.mjs</code>) + REST API для n8n, версионированная память в SQLite, 3 параллельные ветки (<code>Promise.all</code>), критик <code>B6</code>, пороговый калькулятор <code>C4</code>, маршуртизатор <code>C6</code> и <code>n8n/*.json</code></td>
+</tr>
+</tbody></table>
+<h3>Связь с HW1 и лекциями 3–6</h3>
+<ul>
+<li>Пайплайн 27 навыков перенесён из графа навыков (<code>hw1/05-skills.mmd</code>) и спецификации (<code>hw1/05-skill-specification.md</code>).</li>
+<li>Формат экспорта <code>n8n</code> следует шаблонам семинаров курса (<code>tg plus ai structure.json</code>, <code>RAG.json</code>, <code>multiagents with airtables.json</code>).</li>
+<li>Паспорт агента, Agent Harness, изоляция RAG, трассировка исполнения и многослойная защита опираются на конспекты лекций 3–6 курса.</li>
+</ul>
+</section></main></body></html>

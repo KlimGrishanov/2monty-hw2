@@ -1,0 +1,173 @@
+{
+  "name": "2monty Decision Intelligence — Revision Webhook (E1–E2)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Пересмотр оснований (E1–E2)\nПри поступлении новых фактов (например, результатов пилота установки Client Render) определяет затронутые ветки и инвалидирует устаревшую версию оценок через Node.js REST Gateway.",
+        "height": 140,
+        "width": 480,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, -180],
+      "id": "note-rev",
+      "name": "Sticky Note: Revision"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "2monty-di-revision",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 60],
+      "id": "trig-webhook",
+      "name": "Webhook: New Evidence",
+      "webhookId": "2monty-di-revision-hook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/read_case",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_id: $json.body.case_id || 'CASE-2MONTY-REAL' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 60],
+      "id": "http-read-case",
+      "name": "Read Current Case Version"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Текущая версия кейса: {{ JSON.stringify($json.result.payload) }}\nНовое свидетельство: {{ JSON.stringify($('Webhook: New Evidence').item.json.body) }}\n\nОпредели: изменилась ли цель/критерии (goal_changed: true/false) и какие ветки оценок (B2/B3/B4) устарели.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Ты агент анализа влияния изменений (E1). Возвращай строгий JSON."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [480, 60],
+      "id": "agent-e1",
+      "name": "E1: Impact Analyzer Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [460, 260],
+      "id": "llm-e1",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"goal_changed\": false,\n  \"affected_branches\": [\"B2_economics\", \"C2_calc\"],\n  \"reason\": \"Обновились трудозатраты поддержки\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [640, 260],
+      "id": "parser-e1",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3020/api/tools/invalidate_assessments",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ case_id: $('Read Current Case Version').item.json.result.case.case_id, from_version: $('Read Current Case Version').item.json.result.version, reason: $json.output.reason, next_payload: $('Read Current Case Version').item.json.result.payload }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 60],
+      "id": "http-invalidate",
+      "name": "E2: invalidate_assessments"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $('E1: Impact Analyzer Agent').item.json.output.goal_changed }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 60],
+      "id": "if-goal-changed",
+      "name": "IF: Goal Changed?"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { route: 'FULL_REDEFINITION_A3_A8', new_version: $input.first().json.result.new_version } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, -20],
+      "id": "route-full",
+      "name": "Route: Full Re-Intake (A3-A8)"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { route: 'INCREMENTAL_RECALC_B1', new_version: $input.first().json.result.new_version } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1260, 140],
+      "id": "route-inc",
+      "name": "Route: Partial Recalc (B1)"
+    }
+  ],
+  "connections": {
+    "Webhook: New Evidence": {
+      "main": [[{ "node": "Read Current Case Version", "type": "main", "index": 0 }]]
+    },
+    "Read Current Case Version": {
+      "main": [[{ "node": "E1: Impact Analyzer Agent", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "E1: Impact Analyzer Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [[{ "node": "E1: Impact Analyzer Agent", "type": "ai_outputParser", "index": 0 }]]
+    },
+    "E1: Impact Analyzer Agent": {
+      "main": [[{ "node": "E2: invalidate_assessments", "type": "main", "index": 0 }]]
+    },
+    "E2: invalidate_assessments": {
+      "main": [[{ "node": "IF: Goal Changed?", "type": "main", "index": 0 }]]
+    },
+    "IF: Goal Changed?": {
+      "main": [
+        [{ "node": "Route: Full Re-Intake (A3-A8)", "type": "main", "index": 0 }],
+        [{ "node": "Route: Partial Recalc (B1)", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
