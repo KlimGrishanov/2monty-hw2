@@ -9,82 +9,77 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge" aria-hidden="true">
-        <svg viewBox="0 0 40 40" width="40" height="40" xmlns="http://www.w3.org/2000/svg">
-          <rect width="40" height="40" rx="10" fill="#C5F154"/>
-          <rect x="9" y="21" width="5" height="10" rx="1.5" fill="#090B08"/>
-          <rect x="17.5" y="15" width="5" height="16" rx="1.5" fill="#090B08"/>
-          <rect x="26" y="10" width="5" height="21" rx="1.5" fill="#090B08"/>
-        </svg>
-      </div>
-      <div>
-        <h1>2monty Decision Intelligence</h1>
-        <p class="subtitle">Гибридный агент A1-E2 · ДЗ 2</p>
-      </div>
+      <span class="brand-mark" aria-hidden="true">2m</span>
+      <span>2monty <span class="brand-divider"></span> <span class="brand-product">Decision Intelligence</span></span>
     </div>
     <div class="topbar-actions">
-      <span id="llmBadge" class="pill pill-info">Demo</span>
-      <button id="btnSettings" class="btn btn-secondary">Настройки LLM</button>
-      <button id="btnNewCase" class="btn btn-primary">+ Новый кейс</button>
-      <a id="dashboardLink" class="btn btn-accent" href="http://127.0.0.1:3030" target="_blank" rel="noopener">Дашборд ДЗ 3 ↗</a>
+      <button id="btnNewCase" class="btn btn-primary"><span aria-hidden="true">+</span> Новый кейс</button>
     </div>
   </header>
 
   <div class="layout">
-    <aside class="sidebar">
-      <div class="panel">
-        <div class="panel-header">
-          <h2>Кейсы</h2>
-          <span id="casesCount" class="badge">0</span>
+    <aside class="sidebar" aria-label="Кейсы и инструменты">
+      <details class="nav-group" id="caseNavigation" open>
+        <summary>Кейсы <span id="casesCount" class="case-count"></span></summary>
+        <div class="nav-content">
+          <input id="caseSearch" type="search" placeholder="Поиск по кейсам" aria-label="Поиск по кейсам" />
+          <div id="casesList" class="cases-list" aria-label="Список кейсов"></div>
         </div>
-        <div id="casesList" class="cases-list"></div>
-      </div>
+      </details>
 
-      <div class="panel chaos-panel">
-        <div class="panel-header">
-          <h2>Стресс-тесты</h2>
+      <details class="nav-group">
+        <summary>Стресс-тесты</summary>
+        <div class="nav-content chaos-buttons">
+          <button class="nav-action" data-chaos="currency_mismatch">Конфликт валют</button>
+          <button class="nav-action" data-chaos="unit_mismatch">Часы и деньги</button>
+          <button class="nav-action" data-chaos="prompt_injection">Prompt Injection</button>
+          <button class="nav-action" data-chaos="llm_timeout_fallback">Сбой LLM и fallback</button>
+          <button class="nav-action" data-chaos="numeric_hallucination">Галлюцинация C5</button>
         </div>
-        <div class="chaos-buttons">
-          <button class="btn btn-warn btn-sm" data-chaos="currency_mismatch">Конфликт валют</button>
-          <button class="btn btn-warn btn-sm" data-chaos="unit_mismatch">Часы и деньги</button>
-          <button class="btn btn-danger btn-sm" data-chaos="prompt_injection">Prompt Injection</button>
-          <button class="btn btn-secondary btn-sm" data-chaos="llm_timeout_fallback">LLM 429 → Fallback</button>
-          <button class="btn btn-secondary btn-sm" data-chaos="numeric_hallucination">Галлюцинация C5</button>
-        </div>
+      </details>
+
+      <div class="sidebar-footer">
+        <button id="btnSettings" class="nav-action settings-action">Настройки LLM <span id="llmBadge" class="pill pill-info">Demo</span></button>
+        <a id="dashboardLink" class="nav-action" href="http://127.0.0.1:3030" target="_blank" rel="noopener">Мониторинг · ДЗ 3</a>
       </div>
     </aside>
 
-    <main class="workspace">
-      <div id="uiErrorBanner" class="banner banner-err" style="display:none"></div>
-      <section class="stepper" id="stepper">
-        <div class="step" data-step="1"><span>1</span>Постановка A1-A7</div>
-        <div class="step" data-step="2"><span>2</span>Ворота H1</div>
-        <div class="step" data-step="3"><span>3</span>Ветки B1-B6</div>
-        <div class="step" data-step="4"><span>4</span>Расчёт C1-C6</div>
-        <div class="step" data-step="5"><span>5</span>Решение H2 · E</div>
+    <main class="workspace" id="workspace">
+      <div id="uiErrorBanner" class="banner banner-err" role="alert" hidden></div>
+      <section id="caseHeaderCard" class="case-header" aria-live="polite">
+        <h1>Выбор сценария</h1>
+        <p class="hint">Загружаем кейсы…</p>
       </section>
 
-      <section id="caseHeaderCard" class="card"></section>
-      <section id="activeActionZone" class="card"></section>
+      <ol class="stepper" id="stepper" aria-label="Этапы прогона" hidden>
+        <li class="step" data-step="1"><span>1</span>Задача</li>
+        <li class="step" data-step="2"><span>2</span>Условия</li>
+        <li class="step" data-step="3"><span>3</span>Анализ</li>
+        <li class="step" data-step="4"><span>4</span>Расчёт</li>
+        <li class="step" data-step="5"><span>5</span>Решение</li>
+      </ol>
 
-      <div class="tabs">
-        <button class="tab active" data-tab="comparison">Сравнение и пороги</button>
-        <button class="tab" data-tab="trace">Трассировка</button>
-        <button class="tab" data-tab="rag">RAG и пересмотр</button>
-        <button class="tab" data-tab="feedback">Решения и отзывы</button>
+      <div class="tabs" role="tablist" aria-label="Разделы кейса" hidden>
+        <button class="tab active" id="tab-button-comparison" role="tab" aria-controls="tab-comparison" aria-selected="true" data-tab="comparison">Обзор</button>
+        <button class="tab" id="tab-button-trace" role="tab" aria-controls="tab-trace" aria-selected="false" tabindex="-1" data-tab="trace">Трассировка</button>
+        <button class="tab" id="tab-button-rag" role="tab" aria-controls="tab-rag" aria-selected="false" tabindex="-1" data-tab="rag">Основания</button>
+        <button class="tab" id="tab-button-feedback" role="tab" aria-controls="tab-feedback" aria-selected="false" tabindex="-1" data-tab="feedback">Решения</button>
       </div>
 
-      <section id="tab-comparison" class="tab-content active"></section>
-      <section id="tab-trace" class="tab-content"></section>
-      <section id="tab-rag" class="tab-content"></section>
-      <section id="tab-feedback" class="tab-content"></section>
+      <section id="tab-comparison" class="tab-content active" role="tabpanel" aria-labelledby="tab-button-comparison" hidden>
+        <div id="activeActionZone" tabindex="-1"></div>
+        <div id="comparisonResult"></div>
+      </section>
+      <section id="tab-trace" class="tab-content" role="tabpanel" aria-labelledby="tab-button-trace" hidden></section>
+      <section id="tab-rag" class="tab-content" role="tabpanel" aria-labelledby="tab-button-rag" hidden></section>
+      <section id="tab-feedback" class="tab-content" role="tabpanel" aria-labelledby="tab-button-feedback" hidden></section>
     </main>
   </div>
 
   <!-- Modal: New Case -->
-  <dialog id="newCaseDialog" class="dialog">
+  <dialog id="newCaseDialog" class="dialog" aria-labelledby="newCaseTitle">
     <form id="newCaseForm" method="dialog">
-      <h3>Новый кейс</h3>
+      <h2 id="newCaseTitle">Новый кейс</h2>
       <label>Название
         <input name="title" required value="Выбор формата пилота 2monty для агентств" />
       </label>
@@ -114,15 +109,15 @@
       </div>
       <div class="dialog-actions">
         <button type="button" class="btn btn-secondary" onclick="document.getElementById('newCaseDialog').close()">Отмена</button>
-        <button type="submit" class="btn btn-primary">Запустить (A1-A8)</button>
+        <button type="submit" class="btn btn-primary">Запустить анализ</button>
       </div>
     </form>
   </dialog>
 
   <!-- Modal: LLM Settings -->
-  <dialog id="llmDialog" class="dialog">
+  <dialog id="llmDialog" class="dialog" aria-labelledby="settingsTitle">
     <form id="llmForm" method="dialog">
-      <h3>Настройки LLM</h3>
+      <h2 id="settingsTitle">Настройки LLM</h2>
       <p class="hint">По умолчанию включён локальный режим Demo. Для внешнего API укажите ключ; при сбое сработает fallback.</p>
       <label>Режим
         <select name="mode" id="cfgMode">

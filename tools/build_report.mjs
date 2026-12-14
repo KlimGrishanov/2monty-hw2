@@ -54,7 +54,7 @@ try {
   validation.screenshots.push('exports/ui-workspace.png');
 
   // Switch to quantitative case and open Comparison tab
-  const quantItem = page.locator('.case-item', { hasText: 'CASE-V11-QUANT-01' }).first();
+  const quantItem = page.locator('[data-case-id="CASE-V11-QUANT-01"]');
   if (await quantItem.count()) {
     await quantItem.click();
     await page.waitForTimeout(300);

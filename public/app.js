@@ -34,13 +34,13 @@ function showUiError(message) {
   const banner = document.getElementById('uiErrorBanner');
   if (!banner) return;
   banner.innerHTML = `<b>Ошибка операции:</b> ${escapeHtml(message)}`;
-  banner.style.display = 'block';
+  banner.hidden = false;
 }
 
 function clearUiError() {
   const banner = document.getElementById('uiErrorBanner');
   if (banner) {
-    banner.style.display = 'none';
+    banner.hidden = true;
     banner.textContent = '';
   }
 }
@@ -89,41 +89,68 @@ async function loadInitial() {
   renderCasesList();
   if (state.activeCaseId) {
     await selectCase(state.activeCaseId);
+  } else {
+    document.getElementById('caseHeaderCard').innerHTML =
+      '<h1>Новый разбор</h1><p class="hint">Создайте кейс, чтобы сравнить варианты запуска.</p>';
   }
 }
+
+const CASE_ORIGINS = {
+  real_interview_case: 'Интервью CEO',
+  chaos_injection: 'Стресс-тест',
+  interactive_live: 'Рабочий кейс',
+};
+const RUN_LABELS = {
+  waiting_h1: 'Ждёт подтверждения',
+  waiting_h2: 'Ждёт решения',
+  completed: 'Завершён',
+  completed_with_fallback: 'Завершён с резервным режимом',
+  blocked: 'Остановлен',
+  failed: 'Ошибка',
+};
+const DECISION_LABELS = {
+  select_alternative: 'Выбран формат',
+  run_verification_plan: 'Согласован план проверки',
+  narrow_scope: 'Сужен объём запуска',
+  defer: 'Решение отложено',
+};
 
 function renderCasesList() {
   document.getElementById('casesCount').textContent = String(state.cases.length);
   const el = document.getElementById('casesList');
-  el.innerHTML = state.cases.map((c) => {
-    const isActive = c.case_id === state.activeCaseId;
-    const originLabel = c.dataset_origin === 'real_interview_case' ? 'Реальный кейс' : c.dataset_origin;
-    const st = c.latest_run_status || c.status;
-    return `
-      <div class="case-item ${isActive ? 'active' : ''}" onclick="selectCase('${escapeHtml(c.case_id)}')">
-        <div class="case-item-title">${escapeHtml(c.title)}</div>
-        <div class="case-item-meta">
-          <span><code>${escapeHtml(c.case_id)}</code> · v${c.current_version}</span>
-          <span>${escapeHtml(originLabel)} · <b>${escapeHtml(st)}</b></span>
-        </div>
-      </div>
-    `;
-  }).join('');
+  const query = document.getElementById('caseSearch').value.trim().toLowerCase();
+  const cases = state.cases.filter(c => !query || `${c.title} ${c.case_id}`.toLowerCase().includes(query));
+  const scrollTop = el.scrollTop;
+  el.innerHTML = cases.map(c => `
+    <button type="button" class="case-item ${c.case_id === state.activeCaseId ? 'active' : ''}"
+      data-case-id="${escapeHtml(c.case_id)}" aria-current="${c.case_id === state.activeCaseId ? 'true' : 'false'}">
+      <span class="case-item-title">${escapeHtml(c.title.replace(' (реальный кейс из интервью CEO)', ''))}</span>
+      <span class="case-item-meta">${escapeHtml(CASE_ORIGINS[c.dataset_origin] || 'Учебный кейс')}</span>
+    </button>
+  `).join('') || '<p class="hint">Кейсы не найдены.</p>';
+  el.scrollTop = scrollTop;
 }
 
+let caseRequest = 0;
 window.selectCase = async function selectCase(caseId) {
   await runUiAction(async () => {
-    state.activeCaseId = caseId;
-    renderCasesList();
+    const request = ++caseRequest;
     const { data } = await api(`/api/cases/${encodeURIComponent(caseId)}`);
+    if (request !== caseRequest) return;
+    state.activeCaseId = caseId;
     state.detail = data;
+    renderCasesList();
     renderWorkspace();
   });
 };
 
 function renderStepper(latestRun) {
   const steps = document.querySelectorAll('#stepper .step');
-  steps.forEach(s => s.classList.remove('done', 'current', 'blocked'));
+  document.getElementById('stepper').hidden = !latestRun;
+  steps.forEach(s => {
+    s.classList.remove('done', 'current', 'blocked');
+    s.removeAttribute('aria-current');
+  });
   if (!latestRun) return;
   const st = latestRun.status;
   if (st === 'blocked') {
@@ -133,6 +160,7 @@ function renderStepper(latestRun) {
   if (st === 'waiting_h1') {
     steps[0].classList.add('done');
     steps[1].classList.add('current');
+    steps[1].setAttribute('aria-current', 'step');
     return;
   }
   if (st === 'failed') {
@@ -147,6 +175,7 @@ function renderStepper(latestRun) {
     steps[2].classList.add('done');
     steps[3].classList.add('done');
     steps[4].classList.add('current');
+    steps[4].setAttribute('aria-current', 'step');
     return;
   }
   steps.forEach(s => s.classList.add('done'));
@@ -161,56 +190,46 @@ function renderWorkspace() {
 
   renderStepper(latestRun);
 
-  // Header Card
-  const originTag = kase.dataset_origin === 'real_interview_case'
-    ? '<span class="pill pill-ok">Реальный кейс CEO</span>'
-    : `<span class="pill pill-info">${escapeHtml(kase.dataset_origin)}</span>`;
-
+  const title = kase.title.replace(' (реальный кейс из интервью CEO)', '');
+  const goal = payload.goal && payload.goal !== kase.title ? payload.goal : '';
+  document.querySelector('.tabs').hidden = false;
+  document.querySelector('.tab-content.active').hidden = false;
   document.getElementById('caseHeaderCard').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-      <div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
-          <code>${escapeHtml(kase.case_id)}</code>
-          <span class="badge">v${kase.current_version}</span>
-          ${originTag}
-          ${latestRun ? `<span class="pill ${latestRun.status === 'failed' || latestRun.status === 'blocked' ? 'pill-err' : 'pill-info'}">${escapeHtml(latestRun.run_id)} · ${escapeHtml(latestRun.status)}</span>` : ''}
-        </div>
-        <h2 style="margin:4px 0">${escapeHtml(kase.title)}</h2>
-        <p class="hint"><b>Цель:</b> ${escapeHtml(payload.goal || '-')} · <b>Горизонт:</b> ${payload.horizon_months ?? 'неизвестно'} мес · <b>Валюта:</b> ${escapeHtml(payload.currency || 'USD')}</p>
-        ${kase.historical_ceo_choice ? `<div class="banner banner-info">Исторический выбор HW1: <b>${escapeHtml(kase.historical_ceo_choice)}</b> (отдельно от оценки агента).</div>` : ''}
-      </div>
-      ${latestRun ? `<div style="text-align:right;font-size:12px;color:var(--muted)">
-        <div>Агент: <b>${escapeHtml(latestRun.agent_version)}</b> (${escapeHtml(latestRun.llm_mode)})</div>
-        <div>Latency: <b>${latestRun.total_latency_ms} мс</b> · Токены: <b>${latestRun.prompt_tokens + latestRun.completion_tokens}</b></div>
-        <div>Стоимость: <b>$${Number(latestRun.estimated_cost_usd || 0).toFixed(5)}</b></div>
-      </div>` : ''}
-    </div>
+    <p class="case-context">${escapeHtml(CASE_ORIGINS[kase.dataset_origin] || 'Учебный кейс')} <span>·</span> Версия ${kase.current_version}</p>
+    <h1>${escapeHtml(title)}</h1>
+    ${goal ? `<p class="case-goal">${escapeHtml(goal)}</p>` : ''}
+    <p class="case-facts">
+      ${payload.horizon_months ? `<span>Горизонт <strong>${escapeHtml(payload.horizon_months)} мес</strong></span>` : ''}
+      <span>Валюта <strong>${escapeHtml(payload.currency || 'USD')}</strong></span>
+      ${payload.volume?.monthly_units?.value ? `<span>Объём <strong>${escapeHtml(payload.volume.monthly_units.value)} видео/мес</strong></span>` : ''}
+      ${kase.historical_ceo_choice ? `<span>Из интервью <strong>${escapeHtml(kase.historical_ceo_choice)}</strong></span>` : ''}
+    </p>
   `;
 
   // Active Action Zone (H1, H2, Blocked, or Completed)
   const actionEl = document.getElementById('activeActionZone');
+  actionEl.classList.toggle('after-result', latestRun?.status === 'waiting_h2');
+  actionEl.hidden = latestRun?.status === 'completed' && cp.artifacts?.route?.route === 'D2_VERIFICATION_PLAN';
   if (!latestRun) {
     actionEl.innerHTML = '<p>Прогонов по кейсу ещё нет.</p>';
   } else if (latestRun.status === 'waiting_h1') {
     const gaps = cp.clarificationPacket || cp.validation?.materialGaps || [];
     actionEl.innerHTML = `
-      <div class="banner banner-warn">
-        <b>Ворота H1 (A8):</b> подтвердите рамки до запуска 3 веток и расчётов.
-      </div>
+      <h2>Подтвердите условия</h2>
+      <p class="hint">После подтверждения агент запустит сравнение по трём направлениям.</p>
       ${gaps.length ? `
-        <h4>Пробелы данных (A6):</h4>
+        <h3>Что нужно уточнить</h3>
         <form id="clarifyForm">
           ${gaps.map(g => `
             <label>${escapeHtml(g.question)} <span class="hint">(${escapeHtml(g.impact)})</span>
               <input name="${escapeHtml(g.field)}" placeholder="Число или unknown" />
             </label>
           `).join('')}
-          <button type="submit" class="btn btn-secondary">Применить (A7 → A5)</button>
+          <button type="submit" class="btn btn-secondary">Применить уточнения</button>
         </form>
-        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0" />
-      ` : '<p class="hint">Ошибок схемы A5 нет.</p>'}
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn btn-primary" onclick="approveH1('${escapeHtml(latestRun.run_id)}', 'approve')">Подтвердить (H1) и запустить 3 ветки</button>
+      ` : ''}
+      <div class="form-actions">
+        <button class="btn btn-primary" onclick="approveH1('${escapeHtml(latestRun.run_id)}', 'approve')">Подтвердить условия (H1)</button>
         <button class="btn btn-warn" onclick="approveH1('${escapeHtml(latestRun.run_id)}', 'reject')">План проверки (D2)</button>
       </div>
     `;
@@ -236,9 +255,7 @@ function renderWorkspace() {
     const route = cp.artifacts?.route?.route;
     const alts = (payload.alternatives || []).map(a => (typeof a === 'string' ? a : a.name || a.id));
     actionEl.innerHTML = `
-      <div class="banner ${route === 'D2_VERIFICATION_PLAN' ? 'banner-warn' : 'banner-info'}">
-        <b>Ворота H2 (D3-D5):</b> маршрут <code>${escapeHtml(route)}</code>${cp.artifacts?.route?.reason ? `: ${escapeHtml(cp.artifacts.route.reason)}` : ''}
-      </div>
+      <h2>Решение CEO (H2)</h2>
       <form id="h2Form">
         <div class="grid-2">
           <label>Действие CEO
@@ -258,9 +275,9 @@ function renderWorkspace() {
         <label>Обоснование и допущения CEO
           <textarea name="rationale" rows="2" required>${route === 'D2_VERIFICATION_PLAN' ? 'Количественные данные не подтверждены: нужен пилот проверки (D2).' : 'Выбрано по матрице допустимости, цене выбора и порогам.'}</textarea>
         </label>
-        <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="form-actions">
           <button type="submit" class="btn btn-accent">Зафиксировать решение CEO</button>
-          <button type="button" class="btn btn-warn" onclick="testVersionConflict('${escapeHtml(latestRun.run_id)}', ${latestRun.case_version})">Тест конфликта версий (v-1)</button>
+          <button type="button" class="btn btn-ghost" onclick="testVersionConflict('${escapeHtml(latestRun.run_id)}', ${latestRun.case_version})">Проверить конфликт версий</button>
         </div>
       </form>
     `;
@@ -288,25 +305,24 @@ function renderWorkspace() {
   } else if (latestRun.status === 'blocked' || latestRun.status === 'failed') {
     actionEl.innerHTML = `
       <div class="banner banner-err">
-        <b>Остановка / сбой (${escapeHtml(latestRun.status)}):</b>
-        <code>${escapeHtml(latestRun.primary_error_code || 'ERR')}</code> на <code>${escapeHtml(latestRun.primary_failed_skill || '?')}</code>.
-        Детали во вкладке «Трассировка».
+        <strong>${escapeHtml(RUN_LABELS[latestRun.status])}</strong>
+        <p><code>${escapeHtml(latestRun.primary_error_code || 'ERR')}</code> · этап ${escapeHtml(latestRun.primary_failed_skill || '—')}</p>
+        <button class="btn btn-secondary" type="button" onclick="activateTab('trace', true)">Открыть трассировку</button>
       </div>
     `;
   } else {
     const dec = decisions[0];
     actionEl.innerHTML = `
       <div class="banner banner-ok">
-        <b>Завершён (${escapeHtml(latestRun.status)}).</b>
-        CEO: <code>${escapeHtml(dec?.action_type || latestRun.h2_outcome)}</code>
-        ${dec?.selected_alternative ? `· Выбор: <b>${escapeHtml(dec.selected_alternative)}</b>` : ''}
-        <div class="hint" style="color:var(--ok-fg)">${escapeHtml(dec?.rationale || '')}</div>
+        <strong>${escapeHtml(DECISION_LABELS[dec?.action_type] || RUN_LABELS[latestRun.status] || 'Прогон завершён')}</strong>
+        ${dec?.selected_alternative ? ` · ${escapeHtml(dec.selected_alternative)}` : ''}
+        ${dec?.rationale ? `<p>${escapeHtml(dec.rationale)}</p>` : ''}
       </div>
     `;
   }
 
   // Tab 1: Comparison Matrix & Choice Price
-  renderComparisonTab(latestRun, payload);
+  renderComparisonTab(latestRun);
   // Tab 2: Execution Trace
   renderTraceTab(latestTrace, latestRun);
   // Tab 3: RAG & Revision
@@ -342,11 +358,11 @@ window.testVersionConflict = async function testVersionConflict(runId, currentVe
   });
 };
 
-function renderComparisonTab(latestRun, payload) {
-  const el = document.getElementById('tab-comparison');
+function renderComparisonTab(latestRun) {
+  const el = document.getElementById('comparisonResult');
   const artifacts = latestRun?.checkpoint?.artifacts;
   if (!artifacts) {
-    el.innerHTML = '<p class="hint">Матрица появится после подтверждения ворот H1 и веток B1-C6.</p>';
+    el.replaceChildren();
     return;
   }
   const econ = artifacts.economics || {};
@@ -363,8 +379,9 @@ function renderComparisonTab(latestRun, payload) {
     return `<b>${v} ${escapeHtml(unit)}</b> ${status ? badge(status) : ''}`;
   };
 
-  el.innerHTML = `
-    <h3>Матрица альтернатив (v${latestRun.case_version})</h3>
+  const needsVerification = artifacts.route?.route === 'D2_VERIFICATION_PLAN';
+  const actions = card.verification_actions || [];
+  const matrix = `
     <table>
       <thead>
         <tr>
@@ -421,24 +438,41 @@ function renderComparisonTab(latestRun, payload) {
         </tr>
       </tbody>
     </table>
-
-    <div class="grid-2">
-      <div class="panel">
-        <h4>Цена выбора (C5) и пороги (C4)</h4>
-        <p>${escapeHtml(artifacts.choicePrice?.choice_price_summary || '-')}</p>
+  `;
+  el.innerHTML = `
+    ${needsVerification ? `
+      <section class="verification">
+        <div class="result-label">D2 · План проверки</div>
+        <h2>Сначала подтвердить данные</h2>
+        ${artifacts.route.reason ? `<p>${escapeHtml(artifacts.route.reason)}</p>` : ''}
+        ${actions.length ? `<ol class="verification-list">${actions.map(item => `
+          <li><strong>${escapeHtml(item.action)}</strong><span>${escapeHtml(item.closes_assumption)}</span></li>
+        `).join('')}</ol>` : ''}
+      </section>
+      <details class="disclosure"><summary>Матрица альтернатив</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Матрица альтернатив">${matrix}</div></details>
+    ` : `
+      <section>
+        <div class="result-heading">
+          <div>
+            <div class="result-label">D1 · Сравнение</div>
+            <h2>Матрица альтернатив</h2>
+          </div>
+          ${latestRun.status === 'waiting_h2' ? '<a class="btn btn-secondary" href="#activeActionZone">К решению CEO</a>' : ''}
+        </div>
+        ${artifacts.route?.reason ? `<p class="hint">${escapeHtml(artifacts.route.reason)}</p>` : ''}
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Матрица альтернатив">${matrix}</div>
+      </section>
+    `}
+    <details class="disclosure">
+      <summary>Цена выбора, пороги и противоречия</summary>
+      <div class="detail-body">
+        <p>${escapeHtml(artifacts.choicePrice?.choice_price_summary || 'Цена выбора ещё не рассчитана.')}</p>
         ${thresholds.status === 'ok' ? `
           <ul>${(thresholds.thresholds || []).map(t => `<li>${escapeHtml(t.description)}</li>`).join('')}</ul>
-        ` : `<div class="banner banner-warn">${escapeHtml(thresholds.reason || 'Пороги не рассчитаны')}</div>`}
+        ` : `<p class="hint">${escapeHtml(thresholds.reason || 'Пороги не рассчитаны')}</p>`}
+        ${contradictions.length ? `<h3>Противоречия</h3><ul>${contradictions.map(c => `<li>${escapeHtml(c.message)}</li>`).join('')}</ul>` : ''}
       </div>
-      <div class="panel">
-        <h4>Противоречия (B6) и маршрут (${escapeHtml(artifacts.route?.route || '')})</h4>
-        ${contradictions.length ? `<ul>${contradictions.map(c => `<li><b>${escapeHtml(c.id)}:</b> ${escapeHtml(c.message)}</li>`).join('')}</ul>` : '<p class="hint">Критических противоречий нет.</p>'}
-        ${card.verification_actions ? `
-          <h5>План проверки (D2):</h5>
-          <ol>${card.verification_actions.map(v => `<li><b>${escapeHtml(v.action)}</b> (закрывает: ${escapeHtml(v.closes_assumption)})</li>`).join('')}</ol>
-        ` : ''}
-      </div>
-    </div>
+    </details>
   `;
 }
 
@@ -449,11 +483,14 @@ function renderTraceTab(steps, latestRun) {
     return;
   }
   el.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <h3>Трассировка <code>${escapeHtml(latestRun?.run_id || '')}</code></h3>
-      <span class="hint">Шагов: ${steps.length} · Ошибок: ${latestRun?.error_count || 0}</span>
-    </div>
-    <table>
+    <h2>Трассировка</h2>
+    <p class="hint">Шагов: ${steps.length} · Ошибок: ${latestRun?.error_count || 0} · ${escapeHtml(latestRun?.total_latency_ms ?? '—')} мс</p>
+    <details class="disclosure trace-meta">
+      <summary>Данные прогона</summary>
+      <p><code>${escapeHtml(latestRun?.run_id || '—')}</code> · v${escapeHtml(latestRun?.case_version || '—')} · Агент ${escapeHtml(latestRun?.agent_version || '—')} · ${escapeHtml(latestRun?.llm_mode || '—')}</p>
+      <p>Токенов: ${(latestRun?.prompt_tokens || 0) + (latestRun?.completion_tokens || 0)} · Стоимость: $${Number(latestRun?.estimated_cost_usd || 0).toFixed(5)}</p>
+    </details>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Шаги прогона"><table>
       <thead>
         <tr>
           <th>#</th><th>Навык</th><th>Этап</th><th>Тип / Инструмент</th><th>Статус</th><th>Latency</th><th>Токены</th><th>Ошибка / Guardrail</th>
@@ -476,7 +513,7 @@ function renderTraceTab(steps, latestRun) {
           `;
         }).join('')}
       </tbody>
-    </table>
+    </table></div>
   `;
 }
 
@@ -485,19 +522,19 @@ function renderRagTab(kase, evidence) {
   el.innerHTML = `
     <div class="grid-2">
       <div>
-        <h3>Поиск в RAG (BM25)</h3>
-        <form id="ragSearchForm" style="display:flex;gap:8px;margin-bottom:12px">
-          <input name="query" style="flex:1" value="токены фреймворки установка Client Render" />
+        <h2>Поиск по основаниям</h2>
+        <form id="ragSearchForm" class="inline-form">
+          <input name="query" aria-label="Поиск по документам кейса" value="токены фреймворки установка Client Render" />
           <button type="submit" class="btn btn-primary">Найти</button>
         </form>
-        <div id="ragResultsBox"><p class="hint">Поиск изолирован по документам этого кейса.</p></div>
-        <h4>Документы (${evidence.length})</h4>
+        <div id="ragResultsBox"><p class="hint">Поиск по документам текущего кейса.</p></div>
+        <details class="disclosure"><summary>Документы (${evidence.length})</summary>
         <ul>
           ${evidence.map(e => `<li><code>${escapeHtml(e.evidence_id)}</code> <b>${escapeHtml(e.title)}</b> ${badge(e.status)}: ${escapeHtml(e.content)}</li>`).join('')}
-        </ul>
+        </ul></details>
       </div>
       <div>
-        <h3>Пересмотр по фактам (E1-E2)</h3>
+        <h2>Пересмотр по фактам</h2>
         <form id="revisionForm">
           <label>Заголовок нового факта
             <input name="title" required value="Результаты пилота установки MCP и поддержки" />
@@ -566,10 +603,10 @@ function renderFeedbackTab(kase, latestRun, decisions, feedback = []) {
   el.innerHTML = `
     <div class="grid-2">
       <div>
-        <h3>Решения CEO (D4)</h3>
+        <h2>Решения CEO</h2>
         ${decisions.length ? decisions.map(d => `
           <div class="panel" style="margin-bottom:10px">
-            <div><code>${escapeHtml(d.decision_id)}</code> · v${d.case_version} · <b>${escapeHtml(d.action_type)}</b> ${d.selected_alternative ? `→ ${escapeHtml(d.selected_alternative)}` : ''}</div>
+            <div><code>${escapeHtml(d.decision_id)}</code> · v${d.case_version} · <strong>${escapeHtml(DECISION_LABELS[d.action_type] || d.action_type)}</strong> ${d.selected_alternative ? `· ${escapeHtml(d.selected_alternative)}` : ''}</div>
             <p>${escapeHtml(d.rationale)}</p>
           </div>
         `).join('') : '<p class="hint">Решений пока нет.</p>'}
@@ -622,14 +659,42 @@ function renderFeedbackTab(kase, latestRun, decisions, feedback = []) {
   }
 }
 
-// Tabs switching
-document.querySelectorAll('.tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function activateTab(name, focus = false) {
+  tabs.forEach(tab => {
+    const selected = tab.dataset.tab === name;
+    tab.classList.toggle('active', selected);
+    tab.setAttribute('aria-selected', selected);
+    tab.tabIndex = selected ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    panel.classList.toggle('active', selected);
+    panel.hidden = !selected;
+    if (selected && focus) tab.focus();
   });
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => activateTab(tab.dataset.tab));
+  tab.addEventListener('keydown', event => {
+    const keys = { ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    activateTab(tabs[keys[event.key]].dataset.tab, true);
+  });
+});
+
+const caseNavigation = document.getElementById('caseNavigation');
+const compactLayout = matchMedia('(max-width: 760px)');
+caseNavigation.open = !compactLayout.matches;
+compactLayout.addEventListener('change', event => { caseNavigation.open = !event.matches; });
+document.getElementById('caseSearch').addEventListener('input', renderCasesList);
+document.getElementById('casesList').addEventListener('click', async event => {
+  const item = event.target.closest('[data-case-id]');
+  if (!item) return;
+  await selectCase(item.dataset.caseId);
+  activateTab('comparison', true);
+  if (compactLayout.matches) caseNavigation.open = false;
 });
 
 // Chaos Lab buttons
@@ -640,6 +705,7 @@ document.querySelectorAll('[data-chaos]').forEach((btn) => {
       const { data } = await api(`/api/chaos/${encodeURIComponent(scenario)}`, { method: 'POST', body: '{}' });
       await loadInitial();
       if (data.caseId) await selectCase(data.caseId);
+      activateTab('comparison', true);
     });
   });
 });
@@ -709,6 +775,7 @@ document.getElementById('newCaseForm').onsubmit = async (e) => {
     document.getElementById('newCaseDialog').close();
     await loadInitial();
     if (data.caseId) await selectCase(data.caseId);
+    activateTab('comparison', true);
   });
 };
 
