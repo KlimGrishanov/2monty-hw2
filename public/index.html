@@ -99,14 +99,41 @@
         </label>
         <label>Профиль данных
           <select name="preset">
+            <option value="custom">Свои варианты</option>
             <option value="quantitative" selected>Оценочные суммы и пороги (D1)</option>
             <option value="qualitative">Качественный, без цифр: unknown (D2)</option>
           </select>
         </label>
-        <label>Видео/мес (пусто = unknown)
+        <label>Объём в месяц (пусто — неизвестно)
           <input name="monthlyUnits" type="number" min="1" value="200" />
         </label>
       </div>
+      <fieldset id="customCase" class="custom-case" hidden disabled>
+        <legend>Условия сравнения</legend>
+        <label>Какой результат должен получить пользователь
+          <input name="userDeliverable" required maxlength="180" />
+        </label>
+        <div class="grid-2">
+          <label>Бюджет запуска
+            <input name="budget_launch_max" type="number" min="0" step="any" />
+          </label>
+          <label>Бюджет в месяц
+            <input name="monthly_operating_max" type="number" min="0" step="any" />
+          </label>
+          <label>Лимит часов CEO на запуск
+            <input name="ceo_dev_hours_max" type="number" min="0" step="any" />
+          </label>
+          <label>Лимит часов поддержки в месяц
+            <input name="ceo_support_hours_monthly_max" type="number" min="0" step="any" />
+          </label>
+        </div>
+        <label class="checkbox-label"><input name="completeRequired" type="checkbox" checked /> Нужен готовый результат</label>
+        <h3>Варианты</h3>
+        <p class="hint">Укажите суммы в выбранной валюте. Пустое поле означает «неизвестно».</p>
+        <div id="caseAlternatives"></div>
+        <button id="btnAddAlternative" class="btn btn-secondary" type="button">Добавить вариант</button>
+      </fieldset>
+      <p id="newCaseError" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-secondary" onclick="document.getElementById('newCaseDialog').close()">Отмена</button>
         <button type="submit" class="btn btn-primary">Запустить анализ</button>

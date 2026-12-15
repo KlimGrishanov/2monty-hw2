@@ -30,6 +30,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
   const caseCard = context?.caseCard || {};
   const alts = Array.isArray(caseCard.alternatives) ? caseCard.alternatives : [];
   const altNames = alts.map(a => (typeof a === 'string' ? a : a.name || a.id));
+  const custom = alts.some(alt => alt?.custom === true);
   const evidence = Array.isArray(context?.ragResults) ? context.ragResults : [];
   const primaryEvidenceId = evidence[0]?.evidence_id || 'EV-INTERVIEW-01';
 
@@ -41,7 +42,9 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
         goal: caseCard.goal || rawPrompt.slice(0, 200) || 'Выбрать формат первого запуска продукта 2monty',
         owner: caseCard.owner || 'CEO 2monty',
         user_deliverable: caseCard.user_deliverable || 'Готовое смонтированное видео для Instagram из входных Video + Audio',
-        scope_boundaries: caseCard.scope_boundaries || 'Только выбор и обоснование формата запуска; разработка и сам монтаж не входят в процесс',
+        scope_boundaries: caseCard.scope_boundaries || (custom
+          ? 'Сравнение предоставленных вариантов по условиям кейса'
+          : 'Только выбор и обоснование формата запуска; разработка и сам монтаж не входят в процесс'),
         detected_budget_signal: hasBudgetHint,
         evidence_refs: [primaryEvidenceId],
       };
@@ -56,10 +59,10 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
           id,
           name: typeof a === 'string' ? a : (a.name || id),
           delivery_mode: typeof a === 'object' && a.delivery_mode ? a.delivery_mode : desc,
-          complete_deliverable: typeof a === 'object' && typeof a.complete_deliverable === 'boolean'
+          complete_deliverable: custom ? a.complete_deliverable ?? null : typeof a === 'object' && typeof a.complete_deliverable === 'boolean'
             ? a.complete_deliverable
             : !isLibrary,
-          user_work_note: isLibrary
+          user_work_note: custom ? a.delivery_mode || 'Способ выполнения нужно уточнить' : isLibrary
             ? 'Пользователь самостоятельно связывает компоненты и собирает ролик'
             : 'Система доводит пайплайн до готового видео для публикации',
         };
@@ -67,7 +70,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
       return {
         normalized_alternatives: normalizedAlts,
         comparability_warning: normalizedAlts.some(a => !a.complete_deliverable)
-          ? 'Внимание: альтернатива формата библиотеки компонентов выдаёт не готовый ролик, а конструктор — нельзя сравнивать затраты без учёта работы пользователя.'
+          ? (custom ? 'Уточните, какие варианты дают требуемый результат.' : 'Внимание: альтернатива формата библиотеки компонентов выдаёт не готовый ролик, а конструктор — нельзя сравнивать затраты без учёта работы пользователя.')
           : null,
       };
     }
@@ -86,7 +89,9 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
       }
       return {
         extracted_constraints: extracted,
-        priorities: caseCard.priorities || ['Уложиться в бюджет запуска и время одного CEO', 'Минимизировать риск неудачи первого запуска', 'Обеспечить понятный путь пользователя до готового видео'],
+        priorities: caseCard.priorities || (custom
+          ? ['Сопоставить расходы, трудозатраты и полноту результата']
+          : ['Уложиться в бюджет запуска и время одного CEO', 'Минимизировать риск неудачи первого запуска', 'Обеспечить понятный путь пользователя до готового видео']),
         evidence_refs: evidence.slice(0, 3).map(e => e.evidence_id),
       };
     }
@@ -147,6 +152,13 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
     }
 
     case 'B3': {
+      if (custom) return {
+        feasibility_by_alternative: alts.map(alt => ({
+          alternative: alt.name,
+          key_technical_load: alt.delivery_mode || 'Способ реализации требует уточнения.',
+          verification_needed: 'Подтвердить трудозатраты на запуск и поддержку.',
+        })),
+      };
       const evaluations = altNames.map((name) => {
         const lower = name.toLowerCase();
         if (lower.includes('cloud')) {
@@ -182,6 +194,15 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
     }
 
     case 'B4': {
+      if (custom) return {
+        user_journey_by_alternative: alts.map(alt => ({
+          alternative: alt.name,
+          complete_deliverable: alt.complete_deliverable,
+          audience_fit_hypothesis: alt.complete_deliverable == null
+            ? 'Полноту результата нужно проверить.'
+            : alt.complete_deliverable ? 'По вводным даёт готовый результат.' : 'По вводным нужны дополнительные действия.',
+        })),
+      };
       const journeys = altNames.map((name) => {
         const lower = name.toLowerCase();
         if (lower.includes('cloud')) {
@@ -245,7 +266,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
 
       // Check token payment hypothesis from 2monty interview
       const evidenceText = evidence.map(e => e.content).join(' ');
-      if (/токен|оплат.*модел/i.test(evidenceText) || /client render/i.test(altNames.join(' '))) {
+      if (!custom && (/токен|оплат.*модел/i.test(evidenceText) || /client render/i.test(altNames.join(' ')))) {
         const hasTokenModel = Object.values(caseCard.cost_model || {}).some(
           cm => cm?.user_token_cost_monthly && cm.user_token_cost_monthly.status === 'confirmed',
         );
@@ -259,7 +280,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
         }
       }
 
-      if (checks['Edit Library'] && checks['Edit Library'].admissibility === 'infeasible') {
+      if (!custom && checks['Edit Library'] && checks['Edit Library'].admissibility === 'infeasible') {
         contradictions.push({
           id: 'CONTR_SCOPE_MISMATCH',
           severity: 'medium',
@@ -281,7 +302,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
       if (faultInjection === 'numeric_hallucination') {
         return {
           choice_price_summary: 'Расчёт показал гарантированную экономию 999999 USD и окупаемость за 42 часа разработки!',
-          tradeoffs: [],
+          tradeoffs: custom ? [] : [],
           grounded_only: false,
         };
       }
@@ -326,7 +347,7 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
         historical_choice_note: caseCard.historical_ceo_choice
           ? `Исторический выбор CEO (${caseCard.historical_ceo_choice}) зафиксирован отдельно и не влияет на проверку альтернатив.`
           : null,
-        reversal_conditions: [
+        reversal_conditions: custom ? ['Пересчитать при изменении объёма, ставок или ограничений.'] : [
           'Целевые нетехнические пользователи не справляются с подключением MCP или установкой фреймворков',
           'Нагрузка поддержки локальных сред превышает допустимые часы одного CEO',
           'Фактическая схема оплаты AI-моделей или реальная стоимость серверов меняет баланс затрат',
@@ -337,7 +358,12 @@ function runDeterministicSkillEngine(skillId, context, faultInjection = null) {
     case 'D2': {
       const gaps = context?.materialGaps || [];
       const contradictions = context?.contradictionResult?.contradictions || [];
-      const actions = [
+      const actions = custom ? [
+        { step: 1, action: 'Подтвердить ставки и объём по каждому варианту',
+          closes_assumption: 'Бюджет запуска и ежемесячные расходы' },
+        { step: 2, action: 'Проверить трудозатраты и полноту результата на пробном запуске',
+          closes_assumption: 'Часы запуска и поддержки, готовность результата' },
+      ] : [
         {
           step: 1,
           action: 'Провести пилотную установку Client Render (MCP + фреймворки) на 3–5 реальных компьютерах целевых пользователей',

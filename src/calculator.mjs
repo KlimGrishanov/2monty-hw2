@@ -164,7 +164,7 @@ export function validateCase(caseCard) {
   if (!volume.monthly_units || volume.monthly_units.status === 'unknown' || volume.monthly_units.value === null) {
     materialGaps.push({
       field: 'volume.monthly_units',
-      question: 'Какой планируемый объём (роликов/запусков в месяц) берём за базовый сценарий?',
+      question: 'Какой планируемый объём (единиц в месяц) берём за базовый сценарий?',
       impact: 'Определяет масштабирование переменных затрат и выбор порогов',
     });
   }
@@ -451,7 +451,7 @@ export function checkConstraints(calcResult, constraints = {}, qualitativeByAlt 
       if (qual.completeDeliverable === true) {
         checks.push({
           id: 'deliverable_complete_required',
-          label: 'Готовое видео без ручной сборки пайплайна пользователем',
+          label: 'Готовый результат для пользователя',
           actual: 'да',
           limit: 'обязательно',
           unit: 'bool',
@@ -461,17 +461,17 @@ export function checkConstraints(calcResult, constraints = {}, qualitativeByAlt 
       } else if (qual.completeDeliverable === false) {
         checks.push({
           id: 'deliverable_complete_required',
-          label: 'Готовое видео без ручной сборки пайплайна пользователем',
+          label: 'Готовый результат для пользователя',
           actual: 'нет',
           limit: 'обязательно',
           unit: 'bool',
           status: 'fail',
-          reason: 'Библиотека компонентов оставляет сборку видео пользователю (несопоставимый объём)',
+          reason: 'Для получения результата нужны дополнительные действия пользователя',
         });
       } else {
         checks.push({
           id: 'deliverable_complete_required',
-          label: 'Готовое видео без ручной сборки пайплайна пользователем',
+          label: 'Готовый результат для пользователя',
           actual: 'неизвестно',
           limit: 'обязательно',
           unit: 'bool',
@@ -536,8 +536,8 @@ export function findThresholds(validatedInputs, calcResult, constraints = {}, ra
         alternative: altId,
         parameter: 'monthly_units',
         thresholdValue: Math.max(0, maxUnits),
-        unit: 'роликов/мес',
-        description: `При объёме > ${Math.max(0, maxUnits)} роликов/мес вариант «${altId}» нарушает лимит эксплуатации ${monthlyLimit} ${validatedInputs.currency}/мес`,
+        unit: 'ед./мес',
+        description: `При объёме > ${Math.max(0, maxUnits)} ед./мес вариант «${altId}» нарушает лимит эксплуатации ${monthlyLimit} ${validatedInputs.currency}/мес`,
       });
     }
   }
@@ -557,8 +557,8 @@ export function findThresholds(validatedInputs, calcResult, constraints = {}, ra
             alternatives: [idA, idB],
             parameter: 'monthly_units',
             thresholdValue: Math.round(breakEvenUnits),
-            unit: 'роликов/мес',
-            description: `Точка равенства расходов компании за ${horizon} мес между «${idA}» и «${idB}»: ~${Math.round(breakEvenUnits)} роликов/мес`,
+            unit: 'ед./мес',
+            description: `Точка равенства расходов компании за ${horizon} мес между «${idA}» и «${idB}»: ~${Math.round(breakEvenUnits)} ед./мес`,
           });
         }
       }

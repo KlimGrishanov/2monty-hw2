@@ -192,6 +192,7 @@ function renderWorkspace() {
 
   const title = kase.title.replace(' (реальный кейс из интервью CEO)', '');
   const goal = payload.goal && payload.goal !== kase.title ? payload.goal : '';
+  const custom = payload.alternatives?.some(alt => alt?.custom === true);
   document.querySelector('.tabs').hidden = false;
   document.querySelector('.tab-content.active').hidden = false;
   document.getElementById('caseHeaderCard').innerHTML = `
@@ -201,7 +202,7 @@ function renderWorkspace() {
     <p class="case-facts">
       ${payload.horizon_months ? `<span>Горизонт <strong>${escapeHtml(payload.horizon_months)} мес</strong></span>` : ''}
       <span>Валюта <strong>${escapeHtml(payload.currency || 'USD')}</strong></span>
-      ${payload.volume?.monthly_units?.value ? `<span>Объём <strong>${escapeHtml(payload.volume.monthly_units.value)} видео/мес</strong></span>` : ''}
+      ${payload.volume?.monthly_units?.value ? `<span>Объём <strong>${escapeHtml(payload.volume.monthly_units.value)} ${custom ? 'ед./мес' : 'видео/мес'}</strong></span>` : ''}
       ${kase.historical_ceo_choice ? `<span>Из интервью <strong>${escapeHtml(kase.historical_ceo_choice)}</strong></span>` : ''}
     </p>
   `;
@@ -253,6 +254,8 @@ function renderWorkspace() {
     }
   } else if (latestRun.status === 'waiting_h2') {
     const route = cp.artifacts?.route?.route;
+    const feasible = Object.entries(cp.artifacts?.constraints?.byAlternative || {})
+      .find(([, result]) => result.admissibility === 'feasible')?.[0];
     const alts = (payload.alternatives || []).map(a => (typeof a === 'string' ? a : a.name || a.id));
     actionEl.innerHTML = `
       <h2>Решение CEO (H2)</h2>
@@ -268,7 +271,7 @@ function renderWorkspace() {
           </label>
           <label>Альтернатива
             <select name="selectedAlternative">
-              ${alts.map(a => `<option value="${escapeHtml(a)}" ${a === 'Client Render' ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
+              ${alts.map(a => `<option value="${escapeHtml(a)}" ${a === (custom ? feasible : 'Client Render') ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
             </select>
           </label>
         </div>
@@ -326,7 +329,7 @@ function renderWorkspace() {
   // Tab 2: Execution Trace
   renderTraceTab(latestTrace, latestRun);
   // Tab 3: RAG & Revision
-  renderRagTab(kase, evidence);
+  renderRagTab(kase, evidence, custom);
   // Tab 4: Decisions & Feedback
   renderFeedbackTab(kase, latestRun, decisions, feedback);
 }
@@ -517,14 +520,14 @@ function renderTraceTab(steps, latestRun) {
   `;
 }
 
-function renderRagTab(kase, evidence) {
+function renderRagTab(kase, evidence, custom) {
   const el = document.getElementById('tab-rag');
   el.innerHTML = `
     <div class="grid-2">
       <div>
         <h2>Поиск по основаниям</h2>
         <form id="ragSearchForm" class="inline-form">
-          <input name="query" aria-label="Поиск по документам кейса" value="токены фреймворки установка Client Render" />
+          <input name="query" aria-label="Поиск по документам кейса" required value="${custom ? '' : 'токены фреймворки установка Client Render'}" />
           <button type="submit" class="btn btn-primary">Найти</button>
         </form>
         <div id="ragResultsBox"><p class="hint">Поиск по документам текущего кейса.</p></div>
@@ -537,14 +540,14 @@ function renderRagTab(kase, evidence) {
         <h2>Пересмотр по фактам</h2>
         <form id="revisionForm">
           <label>Заголовок нового факта
-            <input name="title" required value="Результаты пилота установки MCP и поддержки" />
+            <input name="title" required value="${custom ? '' : 'Результаты пилота установки MCP и поддержки'}" />
           </label>
           <label>Содержание свидетельства
-            <textarea name="content" rows="3" required>На 5 тестовых запусках время поддержки выросло до 28 часов в месяц из-за различий кодеков.</textarea>
+            <textarea name="content" rows="3" required>${custom ? '' : 'На 5 тестовых запусках время поддержки выросло до 28 часов в месяц из-за различий кодеков.'}</textarea>
           </label>
-          <label>Часы поддержки Client Render (ч/мес, опционально)
+          ${custom ? '' : `<label>Часы поддержки Client Render (ч/мес, опционально)
             <input name="supportHours" type="number" value="28" />
-          </label>
+          </label>`}
           <label style="flex-direction:row;align-items:center;gap:8px">
             <input type="checkbox" name="goalChanged" /> Изменилась цель или критерии (пересчёт A3-A8)
           </label>
@@ -710,15 +713,136 @@ document.querySelectorAll('[data-chaos]').forEach((btn) => {
   });
 });
 
-// New Case Dialog
-document.getElementById('btnNewCase').onclick = () => document.getElementById('newCaseDialog').showModal();
-document.getElementById('newCaseForm').onsubmit = async (e) => {
+// New case inputs use the same cost schema as the calculator.
+const newCaseForm = document.getElementById('newCaseForm');
+const customCase = document.getElementById('customCase');
+const alternativesBox = document.getElementById('caseAlternatives');
+const newCaseError = document.getElementById('newCaseError');
+const costFields = [
+  ['launch_cash', 'Расходы на запуск', 'currency', 'one_time'],
+  ['operating_monthly_base', 'Постоянные расходы в месяц', 'currency', 'month'],
+  ['variable_cost_per_unit', 'Расходы на единицу', 'currency', 'unit'],
+  ['ceo_launch_hours', 'Часы CEO на запуск', 'hours', 'one_time'],
+  ['ceo_support_hours_monthly', 'Часы поддержки в месяц', 'hours', 'month'],
+  ['user_setup_minutes', 'Настройка для пользователя, мин', 'minutes', 'one_time'],
+];
+const limitFields = [
+  ['budget_launch_max', 'currency', 'one_time'],
+  ['monthly_operating_max', 'currency', 'month'],
+  ['ceo_dev_hours_max', 'hours', 'one_time'],
+  ['ceo_support_hours_monthly_max', 'hours', 'month'],
+];
+
+function updateAlternativeControls() {
+  const rows = [...alternativesBox.children];
+  rows.forEach((row, index) => {
+    row.querySelector('legend').textContent = `Вариант ${index + 1}`;
+    row.querySelector('button').disabled = rows.length <= 2;
+  });
+}
+
+function addAlternative(focus = false) {
+  const row = document.createElement('fieldset');
+  row.className = 'alternative-fields';
+  row.innerHTML = `
+    <legend></legend>
+    <div class="alternative-heading">
+      <label>Название<input name="alternativeName" required maxlength="80" /></label>
+      <button type="button" class="btn btn-ghost">Удалить</button>
+    </div>
+    <label>Как работает вариант<input name="deliveryMode" maxlength="160" /></label>
+    <label>Выдаёт готовый результат
+      <select name="completeDeliverable">
+        <option value="">Неизвестно</option>
+        <option value="yes">Да</option>
+        <option value="no">Нет</option>
+      </select>
+    </label>
+    <div class="grid-2">
+      ${costFields.map(([key, label]) => `<label>${label}<input name="${key}" type="number" min="0" step="any" /></label>`).join('')}
+    </div>`;
+  alternativesBox.append(row);
+  row.querySelector('button').addEventListener('click', () => {
+    row.remove();
+    updateAlternativeControls();
+    document.getElementById('btnAddAlternative').focus();
+  });
+  updateAlternativeControls();
+  if (focus) row.querySelector('input').focus();
+}
+
+function syncCaseProfile() {
+  const active = newCaseForm.elements.preset.value === 'custom';
+  if (active !== !customCase.hidden) {
+    for (const field of [newCaseForm.elements.title, newCaseForm.elements.prompt]) {
+      if (active && field.value === field.defaultValue.trim()) field.value = '';
+      if (!active && !field.value.trim()) field.value = field.defaultValue;
+    }
+  }
+  customCase.hidden = !active;
+  customCase.disabled = !active;
+  newCaseError.hidden = true;
+  if (active && !alternativesBox.children.length) {
+    addAlternative();
+    addAlternative();
+  }
+}
+
+document.getElementById('btnAddAlternative').onclick = () => addAlternative(true);
+newCaseForm.elements.preset.addEventListener('change', syncCaseProfile);
+document.getElementById('btnNewCase').onclick = () => {
+  syncCaseProfile();
+  document.getElementById('newCaseDialog').showModal();
+};
+
+function readCustomCase(fd, currency) {
+  const alternatives = [];
+  const prices = [];
+  const usedNames = new Set();
+  const entry = (raw, unit, period, status = 'estimate') => ({
+    value: raw === '' ? null : Number(raw),
+    status: raw === '' ? 'unknown' : status,
+    unit: unit === 'currency' ? currency : unit,
+    period,
+    source: 'Форма CEO',
+  });
+  for (const row of alternativesBox.children) {
+    const input = name => row.querySelector(`[name="${name}"]`).value.trim();
+    const name = input('alternativeName');
+    const key = name.toLowerCase();
+    if (!name || usedNames.has(key) || Object.hasOwn(Object.prototype, name)) {
+      throw new Error('Введите разные названия для вариантов.');
+    }
+    usedNames.add(key);
+    const complete = input('completeDeliverable');
+    alternatives.push({ id: name, name, custom: true, delivery_mode: input('deliveryMode'),
+      complete_deliverable: complete ? complete === 'yes' : null });
+    prices.push([name, Object.fromEntries(costFields.map(([key, , unit, period]) =>
+      [key, entry(input(key), unit, period)]))]);
+  }
+  const constraints = Object.fromEntries(limitFields.map(([key, unit, period]) =>
+    [key, entry(fd.get(key), unit, period, 'confirmed')]));
+  constraints.deliverable_complete_required = {
+    value: fd.has('completeRequired'), unit: 'bool', status: 'confirmed', source: 'Форма CEO',
+  };
+  const userDeliverable = fd.get('userDeliverable').trim();
+  if (userDeliverable.length < 3) throw new Error('Опишите ожидаемый результат для пользователя.');
+  return {
+    userDeliverable,
+    alternatives,
+    constraints,
+    costModel: Object.fromEntries(prices),
+  };
+}
+
+newCaseForm.onsubmit = async e => {
   e.preventDefault();
   const fd = new FormData(e.target);
   const preset = fd.get('preset');
   const currency = fd.get('currency');
   const rawUnits = fd.get('monthlyUnits');
   const monthlyUnits = rawUnits ? Number(rawUnits) : null;
+  newCaseError.hidden = true;
 
   const isQuant = preset === 'quantitative';
   const body = {
@@ -770,13 +894,26 @@ document.getElementById('newCaseForm').onsubmit = async (e) => {
     } : {},
   };
 
-  await runUiAction(async () => {
+  const submit = newCaseForm.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    if (preset === 'custom') Object.assign(body, readCustomCase(fd, currency));
     const { data } = await api('/api/cases', { method: 'POST', body: JSON.stringify(body) });
     document.getElementById('newCaseDialog').close();
     await loadInitial();
     if (data.caseId) await selectCase(data.caseId);
     activateTab('comparison', true);
-  });
+  } catch (error) {
+    newCaseError.textContent = error.message;
+    newCaseError.hidden = false;
+    if (document.getElementById('newCaseDialog').open) {
+      newCaseError.scrollIntoView({ block: 'nearest' });
+    } else {
+      showUiError(error.message);
+    }
+  } finally {
+    submit.disabled = false;
+  }
 };
 
 // LLM Settings Dialog

@@ -276,7 +276,7 @@ export function createAgentOrchestrator(db, config) {
       (async () => {
         const b4 = await invokeStructured({
           skillId: 'B4',
-          systemPrompt: 'Ты продуктовый аналитик UX. Оцени путь нетехнического пользователя от входа до готового видео.',
+          systemPrompt: 'Ты продуктовый аналитик UX. Оцени путь нетехнического пользователя от входа до ожидаемого результата.',
           userPrompt: JSON.stringify({ caseCard, ragResults: ragResults.slice(0, 3) }),
           context: { caseCard, ragResults },
           llmConfig,
@@ -333,6 +333,10 @@ export function createAgentOrchestrator(db, config) {
     const qualByAlt = {};
     for (const j of userBranch.output?.user_journey_by_alternative || []) {
       qualByAlt[j.alternative] = { completeDeliverable: j.complete_deliverable };
+    }
+
+    for (const alt of caseCard.alternatives || []) {
+      if (alt?.custom === true) qualByAlt[alt.id] = { completeDeliverable: alt.complete_deliverable };
     }
 
     // C3: check constraints
